@@ -265,8 +265,8 @@ input[type='month'].input {
   min-height: 44px;
 }
 
-.eventFixed {
-  padding-left: 14px;
+// 「上班」節點：用主色和粗體，和一般事件區分
+.workName {
   font-weight: 700;
   color: var(--primary-ink);
 }

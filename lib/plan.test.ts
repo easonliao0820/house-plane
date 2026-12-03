@@ -388,6 +388,11 @@ describe('上班前的人生時程', () => {
     expect(t.rows).toBe(2);
   });
 
+  it('上班節點可以改名稱，空白時用預設', () => {
+    expect(lifeTimeline('2028-07', '2026-12-01', '2026-12-01', [], '開始工作').next.name).toBe('開始工作');
+    expect(lifeTimeline('2028-07', '2026-12-01', '2026-12-01', [], '  ').next.name).toBe('上班');
+  });
+
   it('起點已經晚於上班時，進度條是滿的', () => {
     const t = lifeTimeline('2028-07', '2028-08-01', '2028-08-01', []);
     expect(t.progress).toBe(1);

@@ -9,7 +9,7 @@ import form from '@/components/record/RecordSheet.module.scss';
 import { fmt } from '@/lib/format';
 import { useSettings } from '@/lib/hooks';
 import type { SettingsRow } from '@/lib/db';
-import { DEFAULT_SETTINGS, calcNeed, goalGap, needBreakdown, planTargetMonth, validateSettings, type PlanSettings, type YearMonth } from '@/lib/plan';
+import { DEFAULT_SETTINGS, DEFAULT_WORK_NAME, calcNeed, goalGap, needBreakdown, planTargetMonth, validateSettings, type PlanSettings, type YearMonth } from '@/lib/plan';
 import { resetSettings, updateSettings } from '@/lib/repo';
 import { useToday } from '@/lib/useToday';
 import LifeEventsEditor from './LifeEventsEditor';
@@ -86,11 +86,13 @@ function SettingsForm({ settings }: { settings: SettingsRow }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const savedGoal = settings.goalMonth ?? '';
   const [goalMonth, setGoalMonth] = useState(savedGoal);
+  const savedWorkName = settings.workName ?? DEFAULT_WORK_NAME;
+  const [workName, setWorkName] = useState(savedWorkName);
 
   const next = useMemo(() => fromDraft(draft), [draft]);
   const errors = useMemo(() => validateSettings(next), [next]);
   const valid = Object.keys(errors).length === 0;
-  const dirty = JSON.stringify(toDraft(settings)) !== JSON.stringify(draft) || goalMonth !== savedGoal;
+  const dirty = JSON.stringify(toDraft(settings)) !== JSON.stringify(draft) || goalMonth !== savedGoal || workName !== savedWorkName;
 
   const before = useMemo(() => planTargetMonth(settings), [settings]);
   const after = useMemo(() => (valid ? planTargetMonth(next) : null), [valid, next]);
@@ -101,7 +103,7 @@ function SettingsForm({ settings }: { settings: SettingsRow }) {
 
   const save = async () => {
     if (!valid) return;
-    await updateSettings({ ...next, goalMonth });
+    await updateSettings({ ...next, goalMonth, workName: workName.trim() || DEFAULT_WORK_NAME });
     fx.toast(diff ? `已儲存，達標月份變成 ${ymText(after)}` : '已儲存');
   };
 
@@ -185,6 +187,8 @@ function SettingsForm({ settings }: { settings: SettingsRow }) {
           startMonth={draft.startMonth}
           onStartMonthChange={(v) => set('startMonth', v)}
           startMonthError={errors.startMonth}
+          workName={workName}
+          onWorkNameChange={setWorkName}
           today={today}
           index={SECTIONS.length + 2}
         />

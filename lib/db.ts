@@ -9,6 +9,8 @@ export interface SettingsRow extends PlanSettings {
   id: 'main';
   /** 想要的買房月份 'YYYY-MM'（選填，只用來顯示和計畫的差距） */
   goalMonth?: string;
+  /** 規劃裡「上班」節點的名稱（選填，預設「上班」） */
+  workName?: string;
   updatedAt: string;
 }
 

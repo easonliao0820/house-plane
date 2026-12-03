@@ -1,6 +1,6 @@
 'use client';
-// 計畫設定：上班前的人生事件（實習、當兵、碩士…），顯示在首頁的倒數進度條上。
-// 這一區的修改會直接儲存，不經過下方的「儲存」列。
+// 計畫設定：規劃（實習、當兵、碩士…），顯示在首頁的倒數進度條上。
+// 事件的修改會直接儲存；最後的「上班」節點（名稱、月份）屬於計畫設定，要按下方的「儲存」。
 import { useState } from 'react';
 import { useFx } from '@/components/fx/FxProvider';
 import page from '@/components/ui/Page.module.scss';
@@ -15,13 +15,16 @@ interface Props {
   startMonth: string;
   onStartMonthChange: (v: string) => void;
   startMonthError?: string;
+  /** 表單草稿裡「上班」節點的名稱 */
+  workName: string;
+  onWorkNameChange: (v: string) => void;
   /** 今天 'YYYY-MM-DD'，新增事件時預設這個月 */
   today: string;
   /** 進場動畫順序 */
   index: number;
 }
 
-export default function LifeEventsEditor({ startMonth, onStartMonthChange, startMonthError, today, index }: Props) {
+export default function LifeEventsEditor({ startMonth, onStartMonthChange, startMonthError, workName, onWorkNameChange, today, index }: Props) {
   const fx = useFx();
   const events = useLifeEvents();
   const [newId, setNewId] = useState<string | null>(null);
@@ -35,8 +38,8 @@ export default function LifeEventsEditor({ startMonth, onStartMonthChange, start
 
   return (
     <section className={`${page.card} ${page.reveal} ${styles.section}`} style={{ '--i': index } as React.CSSProperties}>
-      <h2 className={styles.sectionTitle}>上班前的時程</h2>
-      <p className={styles.hint}>顯示在首頁的倒數進度條上。這一區改完會直接儲存。</p>
+      <h2 className={styles.sectionTitle}>規劃</h2>
+      <p className={styles.hint}>顯示在首頁的倒數進度條上。事件改完會直接儲存。</p>
 
       {events?.length === 0 && <p className={styles.eventEmpty}>還沒有事件，按下方「新增事件」放進實習、當兵或碩士</p>}
 
@@ -45,7 +48,14 @@ export default function LifeEventsEditor({ startMonth, onStartMonthChange, start
       ))}
 
       <div className={styles.eventRow}>
-        <span className={styles.eventFixed}>上班</span>
+        <input
+          className={`${form.input} ${styles.eventName} ${styles.workName}`}
+          aria-label="上班節點的名稱"
+          maxLength={8}
+          placeholder="上班"
+          value={workName}
+          onChange={(e) => onWorkNameChange(e.target.value)}
+        />
         <input
           type="month"
           className={`${form.input} ${styles.input}`}
@@ -56,7 +66,7 @@ export default function LifeEventsEditor({ startMonth, onStartMonthChange, start
         />
         <span />
       </div>
-      <p className={styles.hint}>「上班」就是上方的開始上班月份，改了要按下方的「儲存」。晚於上班的事件不會顯示在首頁。</p>
+      <p className={styles.hint}>最後一個節點是開始上班（就是上方的開始上班月份），名稱和月份都可以改，改了要按下方的「儲存」。晚於它的事件不會顯示在首頁。</p>
 
       <button type="button" className={`${form.ghost} ${styles.addEvent}`} onClick={() => add().catch(fail)}>
         ＋ 新增事件

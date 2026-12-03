@@ -104,7 +104,7 @@ export default function HomeView() {
       ) : (
         <section className={`${styles.card} ${styles.countdown} ${styles.reveal}`} style={{ '--i': 2 } as React.CSSProperties}>
           {lifeEvents && timelineStart !== undefined && (
-            <LifeTimeline startMonth={settings.startMonth} start={timelineStart ?? today} today={today} events={lifeEvents} />
+            <LifeTimeline startMonth={settings.startMonth} start={timelineStart ?? today} today={today} events={lifeEvents} workName={settings.workName} />
           )}
           <p className={styles.countdownStart}>
             目前存款 <strong>NT$ {fmt(summary.balances.total)}</strong> / 上班時的目標 {fmt(settings.startBalance)}

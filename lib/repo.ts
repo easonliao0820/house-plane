@@ -36,7 +36,7 @@ export async function ensureSettings(): Promise<SettingsRow> {
   });
 }
 
-export async function updateSettings(patch: Partial<PlanSettings> & { goalMonth?: string }): Promise<SettingsRow> {
+export async function updateSettings(patch: Partial<PlanSettings> & { goalMonth?: string; workName?: string }): Promise<SettingsRow> {
   const current = await ensureSettings();
   const row: SettingsRow = { ...current, ...patch, id: 'main', updatedAt: now() };
   await getDb().settings.put(row);

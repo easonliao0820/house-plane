@@ -268,7 +268,7 @@ wishRatio = wishTotal / furnitureBudget
 - `taskDone`：`taskId`（PK）、`doneAt`
 - `houses`：`id`、`name`、`area`、`visitDate`、`priceWan`、`ping`、`age`、`floor`、`score`、`pros`、`cons`、`createdAt`
 - `wishlistItems`：`id`、`name`、`room`（`living` / `bedroom` / `kitchen` / `bathroom` / `balcony` / `other`）、`price`（整數，元，可空）、`priority`（`must` / `want` / `dream`）、`url`、`note`、`bought`（布林）、`boughtAt`、`createdAt`
-- `lifeEvents`：`id`、`name`、`month`（`YYYY-MM`）、`createdAt`。上班前的人生事件（實習、當兵、碩士…），顯示在首頁倒數進度條；預設實習 2027-02、當兵 2027-07，「上班」固定用 `startMonth`。
+- `lifeEvents`：`id`、`name`、`month`（`YYYY-MM`）、`createdAt`。「規劃」裡的人生事件（實習、當兵、碩士…），顯示在首頁倒數進度條；預設實習 2027-02、當兵 2027-07。最後的「上班」節點用 `startMonth`，名稱存在 `settings.workName`（選填，預設「上班」），兩者都在計畫設定按「儲存」才生效。
 - `holdings`：`code`（PK，台股代號，股票或 ETF）、`name`、`shares`（整數）、`updatedAt`。
 - `transactions` 另有選填的 `auto`（布林）：我的 ETF 自動更新市值產生的調整；`etfCode`、`etfShares`：「買股票」記的存入。`settings` 另有選填的 `goalMonth`（想要的買房月份，只顯示和計畫的差距）。
 - `meta`：`key`（PK）、`value`。目前用來記 `lastBackupAt`、`onboarded`、`etfPrices`（最近一次收盤價 JSON）、`etfSyncedAt`。

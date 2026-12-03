@@ -12,11 +12,13 @@ interface Props {
   start: string;
   today: string;
   events: LifeEvent[];
+  /** 「上班」節點的名稱 */
+  workName?: string;
 }
 
-export default function LifeTimeline({ startMonth, start, today, events }: Props) {
+export default function LifeTimeline({ startMonth, start, today, events, workName }: Props) {
   const fx = useFx();
-  const t = useMemo(() => lifeTimeline(startMonth, start, today, events), [startMonth, start, today, events]);
+  const t = useMemo(() => lifeTimeline(startMonth, start, today, events, workName), [startMonth, start, today, events, workName]);
   const fill = useAnimatedNumber(t.progress * 100, { easing: easeOutExpo, duration: 1400, initialDelay: 250, holdUntil: fx.holdUntil });
 
   return (
@@ -25,7 +27,7 @@ export default function LifeTimeline({ startMonth, start, today, events }: Props
         className={styles.stage}
         style={{ '--rows': t.rows } as React.CSSProperties}
         role="img"
-        aria-label={`上班前的時程：${t.markers.map((m) => `${m.month.year} 年 ${m.month.month} 月${m.name}`).join('、')}，從 ${t.start} 起算，目前走了 ${Math.round(t.progress * 100)}%`}
+        aria-label={`規劃：${t.markers.map((m) => `${m.month.year} 年 ${m.month.month} 月${m.name}`).join('、')}，從 ${t.start} 起算，目前走了 ${Math.round(t.progress * 100)}%`}
       >
         {t.markers.map((m, i) => (
           <div

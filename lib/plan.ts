@@ -598,6 +598,9 @@ export interface LifeEvent {
   month: string;
 }
 
+/** 「上班」節點的預設名稱（可以在計畫設定改，存在 settings.workName） */
+export const DEFAULT_WORK_NAME = '上班';
+
 /** 預設事件（「上班」不用存，固定用計畫的 startMonth） */
 export const DEFAULT_LIFE_EVENTS: LifeEvent[] = [
   { id: 'internship', name: '實習', month: '2027-02' },
@@ -648,7 +651,13 @@ const ymDate = (ym: YearMonth) => `${ym.year}-${String(ym.month).padStart(2, '0'
  * 首頁上班前的進度條：起點是開始使用 app 那天，終點是開始上班的月份。
  * 事件依日期放在進度條上；早於起點的放在最左邊，晚於上班的不顯示。
  */
-export function lifeTimeline(startMonth: string, start: string, today: string, events: LifeEvent[]): Timeline {
+export function lifeTimeline(
+  startMonth: string,
+  start: string,
+  today: string,
+  events: LifeEvent[],
+  workName: string = DEFAULT_WORK_NAME,
+): Timeline {
   const work = parseYearMonth(startMonth);
   const from = dayNum(start);
   const to = dayNum(ymDate(work));
@@ -662,7 +671,7 @@ export function lifeTimeline(startMonth: string, start: string, today: string, e
     .map((e) => ({ id: e.id, name: e.name, month: parseYearMonth(e.month), isWork: false }))
     .sort((a, b) => a.month.year * 12 + a.month.month - (b.month.year * 12 + b.month.month));
   // 「上班」先放在最下面那排（火柴人頭上），其他事件找第一排放得下的位置
-  const workItem = { id: 'work', name: '上班', month: work, isWork: true };
+  const workItem = { id: 'work', name: workName.trim() || DEFAULT_WORK_NAME, month: work, isWork: true };
   const rows: number[][] = [];
   const place = (e: typeof workItem): TimelineMarker => {
     const pos = posOf(ymDate(e.month));
