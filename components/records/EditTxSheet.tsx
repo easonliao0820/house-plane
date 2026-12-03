@@ -34,6 +34,8 @@ type Direction = 'up' | 'down';
 function EditForm({ tx, onClose, onSaved, onDelete }: Omit<Props, 'open' | 'tx'> & { tx: TransactionRow }) {
   const fx = useFx();
   const adjust = isAdjustment(tx.type);
+  // 「買 ETF」的紀錄：股數已加到持股，只能改金額、日期、備註
+  const isBuy = Boolean(tx.etfCode);
   const [kind, setKind] = useState<Kind>(tx.type === 'withdraw' ? 'withdraw' : 'deposit');
   const [account, setAccount] = useState<Account>(tx.account);
   const [direction, setDirection] = useState<Direction>(tx.amount < 0 ? 'down' : 'up');
@@ -77,7 +79,7 @@ function EditForm({ tx, onClose, onSaved, onDelete }: Omit<Props, 'open' | 'tx'>
     >
       {adjust ? (
         <div className={styles.field}>
-          <span className={styles.label}>{tx.type === 'etf_adjust' ? 'ETF 市值調整' : '校正存款'}（差額）</span>
+          <span className={styles.label}>{tx.type === 'etf_adjust' ? '股票市值調整' : '校正存款'}（差額）</span>
           <Segmented
             label="增加或減少"
             value={direction}
@@ -88,6 +90,10 @@ function EditForm({ tx, onClose, onSaved, onDelete }: Omit<Props, 'open' | 'tx'>
             onChange={setDirection}
           />
         </div>
+      ) : isBuy ? (
+        <p className={styles.hint}>
+          買股票：{tx.etfCode} {fmt(tx.etfShares ?? 0)} 股（股數要改的話，刪掉這筆重記，或到「更多 → 我的股票」修改）
+        </p>
       ) : (
         <Segmented
           label="類型"
@@ -119,7 +125,7 @@ function EditForm({ tx, onClose, onSaved, onDelete }: Omit<Props, 'open' | 'tx'>
         {error && <p className={styles.error} role="alert">{error}</p>}
       </div>
 
-      {!adjust && (
+      {!adjust && !isBuy && (
         <div className={styles.field}>
           <span className={styles.label}>帳戶</span>
           <Segmented
@@ -127,7 +133,7 @@ function EditForm({ tx, onClose, onSaved, onDelete }: Omit<Props, 'open' | 'tx'>
             value={account}
             options={[
               { value: 'cash', label: '現金' },
-              { value: 'etf', label: 'ETF' },
+              { value: 'etf', label: '股票' },
             ]}
             onChange={setAccount}
           />
@@ -151,7 +157,10 @@ function EditForm({ tx, onClose, onSaved, onDelete }: Omit<Props, 'open' | 'tx'>
 
       {confirming ? (
         <div className={styles.confirm} role="alertdialog" aria-label="確認刪除">
-          <p>確定要刪除這筆紀錄嗎？刪除後無法復原。</p>
+          <p>
+            確定要刪除這筆紀錄嗎？刪除後無法復原。
+            {isBuy && `「我的股票」的 ${tx.etfCode} 會一起扣掉 ${fmt(tx.etfShares ?? 0)} 股。`}
+          </p>
           <div>
             <button type="button" onClick={() => setConfirming(false)}>
               取消

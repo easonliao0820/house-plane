@@ -3,22 +3,22 @@
 import { getDb } from './db';
 import { todayString } from './format';
 import { cachePrices, syncEtfMarketValue, type EtfSyncResult } from './repo';
-import type { EtfPrices } from './twse';
+import type { StockPrices } from './twse';
 
 const THROTTLE_MS = 60 * 60 * 1000;
 
 /** 從自己的伺服器抓全部 ETF 的收盤價（不會送出任何持股資料） */
-export async function fetchEtfPrices(): Promise<EtfPrices> {
-  const res = await fetch('/api/etf-prices', { cache: 'no-store' });
+export async function fetchStockPrices(): Promise<StockPrices> {
+  const res = await fetch('/api/stock-prices', { cache: 'no-store' });
   const body = await res.json().catch(() => null);
   if (!res.ok || !body?.prices) throw new Error(body?.error ?? '抓不到收盤價，請檢查網路');
-  await cachePrices(body as EtfPrices);
-  return body as EtfPrices;
+  await cachePrices(body as StockPrices);
+  return body as StockPrices;
 }
 
 /** 立刻抓價格並更新市值 */
 export async function refreshEtf(): Promise<EtfSyncResult> {
-  const prices = await fetchEtfPrices();
+  const prices = await fetchStockPrices();
   return syncEtfMarketValue(prices, todayString());
 }
 

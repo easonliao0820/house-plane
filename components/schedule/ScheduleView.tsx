@@ -51,7 +51,7 @@ export default function ScheduleView() {
           <b>{N != null ? `${last.year}/${last.month}・第 ${N} 個月` : '240 個月內達不到'}</b>
         </div>
         <p className={page.caption}>
-          從起始存款 {fmt(settings.startBalance)} 元開始累計。「ETF」是這個月建議的 ETF 比例，僅供參考。
+          從起始存款 {fmt(settings.startBalance)} 元開始累計。「股票」是這個月建議的股票比例，僅供參考。
         </p>
         {nowIndex >= 1 && nowIndex <= schedule.rows.length && (
           <button type="button" className={styles.jump} onClick={jumpToNow}>
@@ -71,7 +71,7 @@ export default function ScheduleView() {
                   <th scope="col">存款</th>
                   <th scope="col">年終</th>
                   <th scope="col">累計</th>
-                  <th scope="col">ETF</th>
+                  <th scope="col">股票</th>
                 </tr>
               </thead>
               <tbody>

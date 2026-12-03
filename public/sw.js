@@ -3,9 +3,9 @@
 // - /_next/static/ 的檔案：檔名含版本雜湊、內容不會變，存過就直接用
 // - 其他（圖示、字型、manifest）：先用存的，背景再更新
 // 改這個檔案的邏輯時，請把 VERSION 加 1，舊的快取會被清掉。
-const VERSION = 2;
+const VERSION = 4;
 const CACHE = `first-home-v${VERSION}`;
-const PAGES = ['/', '/records', '/list', '/more', '/more/settings', '/more/houses', '/more/mortgage', '/more/schedule', '/more/backup', '/more/help'];
+const PAGES = ['/', '/records', '/list', '/more', '/more/settings', '/more/houses', '/more/mortgage', '/more/schedule', '/more/backup', '/more/help', '/more/stocks'];
 
 // 從頁面 HTML 裡找出用到的 /_next/static/ 檔案，一起存起來
 const assetsIn = (html) => [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) ?? [])];

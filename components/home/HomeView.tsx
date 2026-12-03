@@ -222,7 +222,7 @@ function AllocationCard({ summary, wide }: { summary: HomeSummary; wide: boolean
       style={{ '--i': 4 } as React.CSSProperties}
     >
       <p className={styles.caption}>資產配置</p>
-      <p className={styles.stat}>ETF {Math.round(etfPct)}%</p>
+      <p className={styles.stat}>股票 {Math.round(etfPct)}%</p>
       <div className={styles.alloc}>
         <i style={{ width: `${etfPct}%`, background: 'var(--primary)' }} />
         <i style={{ flex: 1, background: 'var(--wood)' }} />
@@ -230,7 +230,7 @@ function AllocationCard({ summary, wide }: { summary: HomeSummary; wide: boolean
       <div className={styles.legend}>
         <span>
           <i className={styles.dot} style={{ background: 'var(--primary)' }} />
-          ETF {fmt(Math.max(0, etf))}
+          股票 {fmt(Math.max(0, etf))}
         </span>
         <span>
           <i className={styles.dot} style={{ background: 'var(--wood)' }} />
@@ -238,7 +238,7 @@ function AllocationCard({ summary, wide }: { summary: HomeSummary; wide: boolean
         </span>
       </div>
       {summary.suggestedEtf !== null && (
-        <p className={styles.caption}>這個階段建議 ETF {Math.round(summary.suggestedEtf)}%（僅供參考）</p>
+        <p className={styles.caption}>這個階段建議股票 {Math.round(summary.suggestedEtf)}%（僅供參考）</p>
       )}
     </section>
   );

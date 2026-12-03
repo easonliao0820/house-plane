@@ -14,7 +14,7 @@ import {
   type WishlistItemRow,
 } from './db';
 import { DEFAULT_SETTINGS, calcBalances, etfAutoAdjustAmount, holdingsValue, type PlanSettings } from './plan';
-import { isEtfCode, type EtfPrices } from './twse';
+import { isStockCode, type StockPrices } from './twse';
 
 const now = () => new Date().toISOString();
 const newId = () => crypto.randomUUID();
@@ -59,7 +59,7 @@ function checkTransaction(t: TransactionInput): void {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date)) throw new ValidationError('日期格式不對');
   if (!Number.isInteger(t.amount)) throw new ValidationError('金額要是整數');
   if (t.type === 'etf_adjust') {
-    if (t.account !== 'etf') throw new ValidationError('ETF 市值調整的帳戶必須是 ETF');
+    if (t.account !== 'etf') throw new ValidationError('股票市值調整的帳戶必須是股票');
     if (t.amount === 0) throw new ValidationError('市值沒有變化，不需要調整');
   } else if (t.type === 'balance_adjust') {
     if (t.account !== 'cash') throw new ValidationError('校正存款的帳戶必須是現金');
@@ -110,7 +110,7 @@ export async function isOnboarded(): Promise<boolean> {
 /** 完成引導：記下目前的現金存款與 ETF 市值（0 就不記） */
 export async function completeOnboarding(cash: number, etf: number, date: string): Promise<void> {
   if (cash > 0) await addCashCorrection(cash, date, '目前存款');
-  if (etf > 0) await addEtfMarketValue(etf, date, '目前 ETF 市值');
+  if (etf > 0) await addEtfMarketValue(etf, date, '目前股票市值');
   await getDb().meta.put({ key: 'onboarded', value: now() });
 }
 
@@ -119,6 +119,8 @@ export async function updateTransaction(id: string, patch: Partial<TransactionIn
   const current = await db.transactions.get(id);
   if (!current) throw new ValidationError('找不到這筆紀錄');
   const next = { ...current, ...patch };
+  // 「買 ETF」的紀錄固定是存入 ETF（股數已經加到持股裡，不能改成別的類型）
+  if (current.etfCode) Object.assign(next, { type: 'deposit', account: 'etf' });
   checkTransaction(next);
   next.note = next.note.trim();
   await db.transactions.put(next);
@@ -126,7 +128,46 @@ export async function updateTransaction(id: string, patch: Partial<TransactionIn
 }
 
 export async function deleteTransaction(id: string): Promise<void> {
-  await getDb().transactions.delete(id);
+  const db = getDb();
+  await db.transaction('rw', [db.transactions, db.holdings], async () => {
+    const tx = await db.transactions.get(id);
+    // 刪掉「買 ETF」的紀錄：把當時加上的股數扣回去
+    if (tx?.etfCode && tx.etfShares) {
+      const h = await db.holdings.get(tx.etfCode);
+      if (h) {
+        const left = h.shares - tx.etfShares;
+        if (left > 0) await db.holdings.update(h.code, { shares: left, updatedAt: now() });
+        else await db.holdings.delete(h.code);
+      }
+    }
+    await db.transactions.delete(id);
+  });
+}
+
+/**
+ * 買 ETF：記一筆「存入 ETF」（花了多少錢），同時把股數加到「我的 ETF」持股。
+ * 之後每天自動更新市值時，會用「股數 × 收盤價」把帳上 ETF 調成實際市值。
+ */
+export async function buyEtf(input: { code: string; shares: number; amount: number; date: string; note?: string; name?: string }): Promise<TransactionRow> {
+  const code = input.code.trim().toUpperCase();
+  if (!isStockCode(code)) throw new ValidationError('代號格式不對，例如 2330、0050');
+  if (!Number.isInteger(input.shares) || input.shares <= 0) throw new ValidationError('請輸入買了幾股');
+  const db = getDb();
+  return db.transaction('rw', [db.transactions, db.holdings], async () => {
+    const h = await db.holdings.get(code);
+    await db.holdings.put({
+      code,
+      name: input.name ?? h?.name ?? code,
+      shares: (h?.shares ?? 0) + input.shares,
+      updatedAt: now(),
+    });
+    const base = `買 ${code} ${input.shares.toLocaleString('zh-TW')} 股`;
+    const extra = input.note?.trim();
+    const row = await addTransaction({ date: input.date, type: 'deposit', account: 'etf', amount: input.amount, note: extra ? `${base}・${extra}` : base });
+    const full = { ...row, etfCode: code, etfShares: input.shares };
+    await db.transactions.put(full);
+    return full;
+  });
 }
 
 /* ========== 待辦 ========== */
@@ -263,7 +304,7 @@ export async function getTimelineStart(): Promise<string | null> {
 
 export async function setHolding(code: string, shares: number, name?: string): Promise<HoldingRow> {
   const c = code.trim().toUpperCase();
-  if (!isEtfCode(c)) throw new ValidationError('代號格式不對，例如 0050、00878');
+  if (!isStockCode(c)) throw new ValidationError('代號格式不對，例如 2330、0050');
   if (!Number.isInteger(shares) || shares <= 0) throw new ValidationError('股數要是大於 0 的整數');
   const db = getDb();
   const current = await db.holdings.get(c);
@@ -277,12 +318,12 @@ export async function deleteHolding(code: string): Promise<void> {
 }
 
 /** 最近一次抓到的收盤價（存在本機，沒網路時也能顯示） */
-export async function getCachedPrices(): Promise<EtfPrices | null> {
+export async function getCachedPrices(): Promise<StockPrices | null> {
   const v = (await getDb().meta.get('etfPrices'))?.value;
-  return v ? (JSON.parse(v) as EtfPrices) : null;
+  return v ? (JSON.parse(v) as StockPrices) : null;
 }
 
-export async function cachePrices(p: EtfPrices): Promise<void> {
+export async function cachePrices(p: StockPrices): Promise<void> {
   await getDb().meta.put({ key: 'etfPrices', value: JSON.stringify(p) });
 }
 
@@ -295,7 +336,7 @@ export type EtfSyncResult =
  * 用收盤價更新 ETF 市值：股數 × 收盤價 和帳上 ETF 餘額的差額，記成一筆「ETF 市值」調整。
  * 同一天只保留一筆自動調整（再更新就改那一筆，差額變 0 就刪掉）。
  */
-export async function syncEtfMarketValue(prices: EtfPrices, today: string): Promise<EtfSyncResult> {
+export async function syncEtfMarketValue(prices: StockPrices, today: string): Promise<EtfSyncResult> {
   const db = getDb();
   return db.transaction('rw', [db.holdings, db.transactions, db.meta], async () => {
     const holdings = await db.holdings.toArray();
@@ -376,12 +417,12 @@ export async function exportAll(): Promise<BackupFile> {
 /** 紀錄匯出成 CSV（加 BOM，Excel 開啟中文才不會亂碼） */
 export async function exportTransactionsCsv(): Promise<string> {
   const rows = await getDb().transactions.orderBy('date').toArray();
-  const typeLabel = { deposit: '存入', withdraw: '提領', etf_adjust: 'ETF 市值調整', balance_adjust: '校正存款' } as const;
+  const typeLabel = { deposit: '存入', withdraw: '提領', etf_adjust: '股票市值調整', balance_adjust: '校正存款' } as const;
   const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const lines = [
     '日期,類型,帳戶,金額,備註',
     ...rows.map((t) =>
-      [t.date, typeLabel[t.type], t.account === 'etf' ? 'ETF' : '現金', String(t.type === 'withdraw' ? -t.amount : t.amount), esc(t.note)].join(','),
+      [t.date, typeLabel[t.type], t.account === 'etf' ? '股票' : '現金', String(t.type === 'withdraw' ? -t.amount : t.amount), esc(t.note)].join(','),
     ),
   ];
   return '﻿' + lines.join('\n');
@@ -455,8 +496,8 @@ export function parseBackup(text: string): ParsedBackup {
           isStr(e.id) && isStr(e.name) && isStr(e.month) && /^\d{4}-(0[1-9]|1[0-2])$/.test(e.month),
         ).map((e) => ({ ...e, createdAt: isStr(e.createdAt) ? e.createdAt : now() }));
 
-  const holdings = checkArray<HoldingRow>(d.holdings, '我的 ETF', (h) =>
-    isStr(h.code) && isEtfCode(h.code) && Number.isInteger(h.shares) && (h.shares as number) > 0,
+  const holdings = checkArray<HoldingRow>(d.holdings, '我的股票', (h) =>
+    isStr(h.code) && isStockCode(h.code) && Number.isInteger(h.shares) && (h.shares as number) > 0,
   ).map((h) => ({ ...h, name: isStr(h.name) ? h.name : h.code, updatedAt: isStr(h.updatedAt) ? h.updatedAt : now() }));
 
   const file: BackupFile = {

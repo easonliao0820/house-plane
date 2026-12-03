@@ -65,7 +65,7 @@ export default function OnboardingSheet() {
         </div>
 
         <div className={styles.field}>
-          <label htmlFor="ob-etf" className={styles.label}>目前的 ETF 市值（沒有就留空）</label>
+          <label htmlFor="ob-etf" className={styles.label}>目前的股票市值（沒有就留空）</label>
           <div className={styles.amountBox}>
             <span>NT$</span>
             <input id="ob-etf" {...money(etf, setEtf)} />

@@ -24,6 +24,9 @@ export interface TransactionRow {
   createdAt: string;
   /** 由「我的 ETF」每天自動更新市值產生的調整（同一天只保留一筆） */
   auto?: boolean;
+  /** 「買 ETF」記的存入：買了哪一檔、幾股（刪除這筆時會把股數扣回去） */
+  etfCode?: string;
+  etfShares?: number;
 }
 
 export interface TaskDoneRow {

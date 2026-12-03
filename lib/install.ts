@@ -96,7 +96,24 @@ export function snoozeInstallHint() {
 /** 只在正式版註冊離線用的 service worker（開發模式會干擾熱更新） */
 export function registerServiceWorker() {
   if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {
-    // 不支援（例如非 https 的網址）就算了，不影響使用
+  // 已經有舊版在控制頁面時，新版接手後自動重新整理一次，才會用到新功能
+  // （加到主畫面的 app 切到背景不會重新載入，不這樣做會一直停在舊版）
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    window.location.reload();
   });
+  navigator.serviceWorker
+    .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+    .then((reg) => {
+      // 每次回到 app 都檢查有沒有新版本
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      });
+    })
+    .catch(() => {
+      // 不支援（例如非 https 的網址）就算了，不影響使用
+    });
 }

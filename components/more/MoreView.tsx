@@ -11,7 +11,7 @@ import styles from './More.module.scss';
 
 const MENU = [
   { href: '/more/settings', label: '計畫設定', desc: '薪水、存款、目標房價' },
-  { href: '/more/etf', label: '我的 ETF', desc: '持有幾股，每天自動更新市值' },
+  { href: '/more/stocks', label: '我的股票', desc: '持有幾股，每天自動更新市值' },
   { href: '/more/houses', label: '看屋筆記', desc: '記下看過的物件' },
   { href: '/more/mortgage', label: '房貸試算', desc: '每月要繳多少' },
   { href: '/more/schedule', label: '每月目標表', desc: '完整的每月目標' },

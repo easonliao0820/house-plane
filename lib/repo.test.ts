@@ -32,6 +32,7 @@ import {
   setHolding,
   deleteHolding,
   syncEtfMarketValue,
+  buyEtf,
 } from './repo';
 
 beforeEach(async () => {
@@ -263,7 +264,7 @@ describe('我的 ETF：每天自動更新市值', () => {
   const etfBalance = async () => (await getDb().transactions.toArray()).reduce((a, t) => a + (t.account === 'etf' ? (t.type === 'withdraw' ? -t.amount : t.amount) : 0), 0);
 
   it('股數、代號要檢查', async () => {
-    await expect(setHolding('2330', 10)).rejects.toThrow(ValidationError);
+    await expect(setHolding('030123', 10)).rejects.toThrow(ValidationError);
     await expect(setHolding('0050', 0)).rejects.toThrow(ValidationError);
     const h = await setHolding(' 0050 ', 1000);
     expect(h.code).toBe('0050');
@@ -305,5 +306,35 @@ describe('我的 ETF：每天自動更新市值', () => {
     await deleteHolding('00999');
     await importAll(parseBackup(JSON.stringify(file)).file);
     expect(await getDb().holdings.count()).toBe(1);
+  });
+});
+
+describe('記一筆：買 ETF', () => {
+  it('記一筆存入 ETF，股數加到持股；刪掉這筆會扣回股數', async () => {
+    await setHolding('0050', 100);
+    const t = await buyEtf({ code: '0050', shares: 50, amount: 4_900, date: '2026-12-03', note: '定期定額' });
+    expect(t).toMatchObject({ type: 'deposit', account: 'etf', amount: 4_900, etfCode: '0050', etfShares: 50, note: '買 0050 50 股・定期定額' });
+    expect((await getDb().holdings.get('0050'))?.shares).toBe(150);
+
+    // 編輯不能改掉類型
+    await updateTransaction(t.id, { type: 'withdraw', account: 'cash', amount: 5_000 });
+    expect(await getDb().transactions.get(t.id)).toMatchObject({ type: 'deposit', account: 'etf', amount: 5_000 });
+
+    await deleteTransaction(t.id);
+    expect((await getDb().holdings.get('0050'))?.shares).toBe(100);
+  });
+
+  it('第一次買新的一檔：建立持股；刪掉後持股也移除', async () => {
+    const t = await buyEtf({ code: '00878', shares: 10, amount: 300, date: '2026-12-03', name: '國泰永續高股息' });
+    expect(await getDb().holdings.get('00878')).toMatchObject({ shares: 10, name: '國泰永續高股息' });
+    await deleteTransaction(t.id);
+    expect(await getDb().holdings.get('00878')).toBeUndefined();
+  });
+
+  it('代號、股數、金額要檢查，失敗時持股不變', async () => {
+    await expect(buyEtf({ code: '030123', shares: 1, amount: 100, date: '2026-12-03' })).rejects.toThrow(ValidationError);
+    await expect(buyEtf({ code: '0050', shares: 0, amount: 100, date: '2026-12-03' })).rejects.toThrow(ValidationError);
+    await expect(buyEtf({ code: '0050', shares: 1, amount: 0, date: '2026-12-03' })).rejects.toThrow(ValidationError);
+    expect(await getDb().holdings.count()).toBe(0);
   });
 });

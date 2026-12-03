@@ -1,5 +1,5 @@
 'use client';
-// 我的 ETF：記下持有幾股，用證交所收盤價算市值，每天自動記一筆「ETF 市值」調整
+// 我的股票：記下持有幾股（股票、ETF 都可以），用證交所收盤價算市值，每天自動記一筆「股票市值」調整
 import { useState } from 'react';
 import { useFx } from '@/components/fx/FxProvider';
 import SubPageHead from '@/components/ui/SubPage';
@@ -17,7 +17,7 @@ const errText = (e: unknown) => (e instanceof ValidationError || e instanceof Er
 
 const resultText = (r: EtfSyncResult) =>
   r.status === 'missing'
-    ? `查不到 ${r.codes.join('、')} 的收盤價（只支援上市 ETF），這次沒有更新`
+    ? `查不到 ${r.codes.join('、')} 的收盤價（只支援台股上市、上櫃），這次沒有更新`
     : r.status === 'ok'
       ? r.amount === 0
         ? '市值和帳上一樣，不用調整'
@@ -69,7 +69,7 @@ export default function EtfView() {
 
   return (
     <div>
-      <SubPageHead title="我的 ETF" eyebrow="股數 × 收盤價，每天自動更新市值" />
+      <SubPageHead title="我的股票" eyebrow="股數 × 收盤價，每天自動更新市值" />
 
       <div className={styles.stack}>
         <section className={`${page.card} ${page.reveal} ${styles.block}`} style={{ '--i': 1 } as React.CSSProperties}>
@@ -85,9 +85,9 @@ export default function EtfView() {
         </section>
 
         <section className={`${page.card} ${page.reveal} ${styles.block}`} style={{ '--i': 2 } as React.CSSProperties}>
-          <h2 className={styles.title}>持有的 ETF</h2>
+          <h2 className={styles.title}>持有的股票</h2>
           {holdings.length === 0 ? (
-            <p className={styles.desc}>還沒有持股。在下面輸入代號和股數，之後每天打開 app 會自動用收盤價更新 ETF 市值。</p>
+            <p className={styles.desc}>還沒有持股。在下面輸入代號和股數，之後每天打開 app 會自動用收盤價更新股票市值。</p>
           ) : (
             <div>
               {calc.rows.map((r) => (
@@ -99,8 +99,8 @@ export default function EtfView() {
           <div className={styles.addRow}>
             <input
               className={form.input}
-              aria-label="ETF 代號"
-              placeholder="代號，例如 0050"
+              aria-label="股票代號"
+              placeholder="代號，例如 2330"
               autoCapitalize="characters"
               autoComplete="off"
               value={code}
@@ -121,8 +121,8 @@ export default function EtfView() {
         </section>
 
         <p className={`${styles.note} ${page.reveal}`} style={{ '--i': 3 } as React.CSSProperties}>
-          買了新的 ETF，記得來這裡把股數改成新的總數，不然隔天自動更新會把多記的市值調回去。
-          收盤價來自臺灣證券交易所的公開資料，只支援上市 ETF；市值僅供參考。你的代號和股數只存在這台裝置。
+          買股票時用 ＋「記一筆 → 買股票」記，股數會自動加上去。賣掉或股數對不上時，直接在這裡改成目前的總股數。
+          收盤價來自臺灣證券交易所（上市）與櫃買中心（上櫃）的公開資料，股票和 ETF 都可以；市值僅供參考。你的代號和股數只存在這台裝置。
         </p>
       </div>
     </div>

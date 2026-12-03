@@ -29,9 +29,10 @@
 
 html,
 body {
-  min-height: 100%;
-  // 滑到最上面或最下面時不要整頁回彈：iPhone 回彈會讓底部分頁列和 ＋ 跟著上下晃
-  overscroll-behavior-y: none;
+  height: 100%;
+  // 整個視窗不捲動（頁面在 AppShell 的區塊裡捲），iPhone 回彈時底部分頁列和 ＋ 才不會跟著上下晃
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {

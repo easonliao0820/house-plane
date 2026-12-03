@@ -5,7 +5,7 @@ import { fmtSigned, shortDate } from '@/lib/format';
 import { isAdjustment, signedAmount } from '@/lib/plan';
 import styles from './TxRow.module.scss';
 
-const TYPE_LABEL = { deposit: '存入', withdraw: '提領', etf_adjust: 'ETF 市值調整', balance_adjust: '校正存款' } as const;
+const TYPE_LABEL = { deposit: '存入', withdraw: '提領', etf_adjust: '股票市值調整', balance_adjust: '校正存款' } as const;
 
 interface Props {
   tx: TransactionRow;
@@ -32,7 +32,7 @@ export default function TxRow({ tx, onClick }: Props) {
       <div className={styles.main}>
         <div className={styles.title}>
           {TYPE_LABEL[tx.type]}
-          {!isAdjust && `・${tx.account === 'etf' ? 'ETF' : '現金'}`}
+          {!isAdjust && `・${tx.account === 'etf' ? '股票' : '現金'}`}
         </div>
         <div className={styles.sub}>
           {shortDate(tx.date)}
@@ -49,7 +49,8 @@ export function flashTxRow(id: string) {
   const el = document.querySelector<HTMLElement>(`[data-tx-id="${CSS.escape(id)}"]`);
   if (!el) return;
   const r = el.getBoundingClientRect();
-  if (r.top < 80 || r.bottom > innerHeight - 120) window.scrollBy({ top: r.top - innerHeight / 3, behavior: 'smooth' });
+  // 頁面是在 app 外框裡捲動（不是整個視窗），用 scrollIntoView 才捲得到
+  if (r.top < 80 || r.bottom > innerHeight - 120) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.classList.remove(styles.flash);
   void el.offsetWidth;
   el.classList.add(styles.flash);

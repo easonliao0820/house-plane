@@ -96,6 +96,12 @@
   }
 }
 
+// 買 ETF：選中的那一檔
+.quick button.quickOn {
+  background: var(--primary);
+  color: #fff;
+}
+
 .row2 {
   display: grid;
   // minmax(0, 1fr)：iPhone 的日期欄有自帶最小寬度，用 1fr 會把欄位撐出畫面

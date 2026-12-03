@@ -1,6 +1,16 @@
 @use '../../styles/tokens' as *;
 @use '../../styles/mixins' as *;
 
+// 頁面捲動的區塊：固定填滿畫面，自己捲動（整個視窗不捲）
+.scroller {
+  position: fixed;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 .app {
   max-width: 480px;
   margin: 0 auto;
@@ -54,6 +64,16 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--line);
+  transition:
+    opacity 200ms,
+    visibility 200ms;
+}
+
+// 打字（鍵盤打開）或記一筆面板打開時淡出，不佔畫面、也不會跟著鍵盤跳
+.tabbarHidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .tab {
