@@ -1,0 +1,149 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-3;
+}
+
+.block {
+  display: grid;
+  gap: $space-3;
+}
+
+.big {
+  @include num;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.title {
+  font-size: $fs-card-title;
+  font-weight: 700;
+}
+
+.desc {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.secondary {
+  @include press(0.96);
+  min-height: 48px;
+  border-radius: $radius-control;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--primary-ink);
+  font-size: 15px;
+  font-weight: 700;
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+/* ===== 每一檔 ===== */
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px 44px;
+  align-items: center;
+  gap: 4px $space-2;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+
+.itemName {
+  display: grid;
+  min-width: 0;
+
+  b {
+    @include num;
+    font-size: 16px;
+  }
+
+  small {
+    overflow: hidden;
+    font-size: 13px;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.itemValue {
+  @include num;
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.withUnit {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  input {
+    @include num;
+    min-height: 44px;
+    padding-right: 32px;
+    text-align: right;
+  }
+
+  span {
+    position: absolute;
+    right: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+}
+
+.del {
+  @include press(0.9);
+  width: 44px;
+  height: 44px;
+  border-radius: $radius-control;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* ===== 新增 ===== */
+.addRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px auto;
+  gap: $space-2;
+  padding-top: $space-3;
+  border-top: 1px solid var(--line);
+
+  input {
+    @include num;
+    min-height: 44px;
+  }
+}
+
+.addBtn {
+  @include press(0.94);
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: $radius-control;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.note {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}

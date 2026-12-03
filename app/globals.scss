@@ -30,6 +30,8 @@
 html,
 body {
   min-height: 100%;
+  // 滑到最上面或最下面時不要整頁回彈：iPhone 回彈會讓底部分頁列和 ＋ 跟著上下晃
+  overscroll-behavior-y: none;
 }
 
 body {

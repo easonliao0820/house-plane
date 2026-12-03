@@ -684,3 +684,29 @@ export function lifeTimeline(startMonth: string, start: string, today: string, e
   const next = markers.find((m) => !m.passed) ?? workMarker;
   return { start, progress: posOf(today), markers, rows: rows.length, next };
 }
+
+/* ========== 我的 ETF：股數 × 收盤價 ========== */
+
+export interface HoldingLike {
+  code: string;
+  shares: number;
+}
+
+/**
+ * 持股市值。有任何一檔查不到收盤價時，value 為 null（不要用不完整的數字去調帳）。
+ */
+export function holdingsValue(holdings: HoldingLike[], prices: Record<string, { close: number }>) {
+  const missing = holdings.filter((h) => !prices[h.code]).map((h) => h.code);
+  const rows = holdings.map((h) => ({ ...h, close: prices[h.code]?.close ?? null, value: prices[h.code] ? Math.round(h.shares * prices[h.code].close) : null }));
+  const value = missing.length ? null : rows.reduce((a, r) => a + (r.value ?? 0), 0);
+  return { rows, value, missing };
+}
+
+/**
+ * 每天自動更新 ETF 市值要記多少：
+ * 今天已經有一筆自動調整時，先把它扣掉再算（同一天只保留一筆，直接改那一筆）。
+ * 回傳這一筆應該是多少（0 代表不需要調整）。
+ */
+export function etfAutoAdjustAmount(etfBalance: number, todayAutoAmount: number, marketValue: number): number {
+  return marketValue - (etfBalance - todayAutoAmount);
+}

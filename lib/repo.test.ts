@@ -29,6 +29,9 @@ import {
   updateLifeEvent,
   deleteLifeEvent,
   getTimelineStart,
+  setHolding,
+  deleteHolding,
+  syncEtfMarketValue,
 } from './repo';
 
 beforeEach(async () => {
@@ -252,5 +255,55 @@ describe('人生事件', () => {
     expect(await getTimelineStart()).toBe('2026-12-03');
     await addTransaction({ date: '2026-11-20', type: 'deposit', account: 'cash', amount: 1000 });
     expect(await getTimelineStart()).toBe('2026-11-20');
+  });
+});
+
+describe('我的 ETF：每天自動更新市值', () => {
+  const prices = (close: number, date = '2026-12-02') => ({ date, prices: { '0050': { name: '元大台灣50', close } } });
+  const etfBalance = async () => (await getDb().transactions.toArray()).reduce((a, t) => a + (t.account === 'etf' ? (t.type === 'withdraw' ? -t.amount : t.amount) : 0), 0);
+
+  it('股數、代號要檢查', async () => {
+    await expect(setHolding('2330', 10)).rejects.toThrow(ValidationError);
+    await expect(setHolding('0050', 0)).rejects.toThrow(ValidationError);
+    const h = await setHolding(' 0050 ', 1000);
+    expect(h.code).toBe('0050');
+  });
+
+  it('沒有持股時不動帳', async () => {
+    expect(await syncEtfMarketValue(prices(100), '2026-12-03')).toEqual({ status: 'no-holdings' });
+    expect(await getDb().transactions.count()).toBe(0);
+  });
+
+  it('同一天只保留一筆自動調整，隔天再記一筆', async () => {
+    await addTransaction({ date: '2026-12-01', type: 'deposit', account: 'etf', amount: 95_000 });
+    await setHolding('0050', 1000);
+
+    expect(await syncEtfMarketValue(prices(97.3), '2026-12-03')).toMatchObject({ status: 'ok', value: 97_300, amount: 2_300 });
+    expect(await etfBalance()).toBe(97_300);
+    expect((await getDb().holdings.get('0050'))?.name).toBe('元大台灣50');
+
+    // 同一天價格又變：改同一筆
+    await syncEtfMarketValue(prices(96), '2026-12-03');
+    const autos = (await getDb().transactions.toArray()).filter((t) => t.auto);
+    expect(autos).toHaveLength(1);
+    expect(autos[0].amount).toBe(1_000);
+    expect(await etfBalance()).toBe(96_000);
+
+    // 隔天：新的一筆
+    await syncEtfMarketValue(prices(98, '2026-12-03'), '2026-12-04');
+    expect((await getDb().transactions.toArray()).filter((t) => t.auto)).toHaveLength(2);
+    expect(await etfBalance()).toBe(98_000);
+  });
+
+  it('查不到價格時不動帳；持股會跟著匯出匯入', async () => {
+    await setHolding('00999', 10);
+    expect(await syncEtfMarketValue(prices(100), '2026-12-03')).toEqual({ status: 'missing', codes: ['00999'] });
+    expect(await getDb().transactions.count()).toBe(0);
+
+    const file = await exportAll();
+    expect(file.data.holdings).toHaveLength(1);
+    await deleteHolding('00999');
+    await importAll(parseBackup(JSON.stringify(file)).file);
+    expect(await getDb().holdings.count()).toBe(1);
   });
 });

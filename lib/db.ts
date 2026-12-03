@@ -22,6 +22,8 @@ export interface TransactionRow {
   amount: number;
   note: string;
   createdAt: string;
+  /** 由「我的 ETF」每天自動更新市值產生的調整（同一天只保留一筆） */
+  auto?: boolean;
 }
 
 export interface TaskDoneRow {
@@ -84,6 +86,17 @@ export const defaultLifeEvents = (): LifeEventRow[] => {
   return DEFAULT_LIFE_EVENTS.map((e) => ({ ...e, createdAt }));
 };
 
+/** 我的 ETF：持有幾股（只記目前總股數） */
+export interface HoldingRow {
+  /** 證交所代號，例如 '0050'、'00878' */
+  code: string;
+  /** 名稱（從收盤價資料帶入，查不到時是代號） */
+  name: string;
+  /** 股數（整數，零股也可以） */
+  shares: number;
+  updatedAt: string;
+}
+
 export interface MetaRow {
   key: string;
   value: string;
@@ -101,6 +114,7 @@ export class AppDB extends Dexie {
   wishlistItems!: EntityTable<WishlistItemRow, 'id'>;
   meta!: EntityTable<MetaRow, 'key'>;
   lifeEvents!: EntityTable<LifeEventRow, 'id'>;
+  holdings!: EntityTable<HoldingRow, 'code'>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -147,6 +161,9 @@ export class AppDB extends Dexie {
       .upgrade(async (tx) => {
         await tx.table<LifeEventRow, string>('lifeEvents').bulkPut(defaultLifeEvents());
       });
+
+    // 第 4 版：新增「我的 ETF」持股資料表（不需要搬資料）
+    this.version(4).stores({ ...stores, lifeEvents: 'id, month', holdings: 'code' });
 
     // 全新的資料庫（不會跑 upgrade）也放入預設事件
     this.on('populate', async (tx) => {

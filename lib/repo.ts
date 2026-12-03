@@ -5,6 +5,7 @@ import {
   ROOMS,
   defaultLifeEvents,
   getDb,
+  type HoldingRow,
   type HouseRow,
   type LifeEventRow,
   type SettingsRow,
@@ -12,7 +13,8 @@ import {
   type TransactionRow,
   type WishlistItemRow,
 } from './db';
-import { DEFAULT_SETTINGS, calcBalances, type PlanSettings } from './plan';
+import { DEFAULT_SETTINGS, calcBalances, etfAutoAdjustAmount, holdingsValue, type PlanSettings } from './plan';
+import { isEtfCode, type EtfPrices } from './twse';
 
 const now = () => new Date().toISOString();
 const newId = () => crypto.randomUUID();
@@ -257,10 +259,78 @@ export async function getTimelineStart(): Promise<string | null> {
   return dates.length ? dates.sort()[0] : null;
 }
 
+/* ========== 我的 ETF：持股與每天自動更新市值 ========== */
+
+export async function setHolding(code: string, shares: number, name?: string): Promise<HoldingRow> {
+  const c = code.trim().toUpperCase();
+  if (!isEtfCode(c)) throw new ValidationError('代號格式不對，例如 0050、00878');
+  if (!Number.isInteger(shares) || shares <= 0) throw new ValidationError('股數要是大於 0 的整數');
+  const db = getDb();
+  const current = await db.holdings.get(c);
+  const row: HoldingRow = { code: c, name: name ?? current?.name ?? c, shares, updatedAt: now() };
+  await db.holdings.put(row);
+  return row;
+}
+
+export async function deleteHolding(code: string): Promise<void> {
+  await getDb().holdings.delete(code);
+}
+
+/** 最近一次抓到的收盤價（存在本機，沒網路時也能顯示） */
+export async function getCachedPrices(): Promise<EtfPrices | null> {
+  const v = (await getDb().meta.get('etfPrices'))?.value;
+  return v ? (JSON.parse(v) as EtfPrices) : null;
+}
+
+export async function cachePrices(p: EtfPrices): Promise<void> {
+  await getDb().meta.put({ key: 'etfPrices', value: JSON.stringify(p) });
+}
+
+export type EtfSyncResult =
+  | { status: 'no-holdings' }
+  | { status: 'missing'; codes: string[] }
+  | { status: 'ok'; value: number; amount: number };
+
+/**
+ * 用收盤價更新 ETF 市值：股數 × 收盤價 和帳上 ETF 餘額的差額，記成一筆「ETF 市值」調整。
+ * 同一天只保留一筆自動調整（再更新就改那一筆，差額變 0 就刪掉）。
+ */
+export async function syncEtfMarketValue(prices: EtfPrices, today: string): Promise<EtfSyncResult> {
+  const db = getDb();
+  return db.transaction('rw', [db.holdings, db.transactions, db.meta], async () => {
+    const holdings = await db.holdings.toArray();
+    if (!holdings.length) return { status: 'no-holdings' } as const;
+
+    // 順便更新名稱
+    for (const h of holdings) {
+      const q = prices.prices[h.code];
+      if (q && q.name !== h.name) await db.holdings.update(h.code, { name: q.name });
+    }
+
+    const { value, missing } = holdingsValue(holdings, prices.prices);
+    if (value === null) return { status: 'missing', codes: missing } as const;
+
+    const all = await db.transactions.toArray();
+    const todayAuto = all.find((t) => t.auto && t.date === today);
+    const amount = etfAutoAdjustAmount(calcBalances(all).etf, todayAuto?.amount ?? 0, value);
+    const [, m, d] = prices.date.split('-').map(Number);
+    const note = `自動更新市值（${m}/${d} 收盤價）`;
+
+    if (todayAuto) {
+      if (amount === 0) await db.transactions.delete(todayAuto.id);
+      else await db.transactions.update(todayAuto.id, { amount, note });
+    } else if (amount !== 0) {
+      await db.transactions.add({ id: newId(), date: today, type: 'etf_adjust', account: 'etf', amount, note, createdAt: now(), auto: true });
+    }
+    await db.meta.put({ key: 'etfSyncedAt', value: now() });
+    return { status: 'ok', value, amount } as const;
+  });
+}
+
 /* ========== 匯出／匯入（4.5） ========== */
 
 export const BACKUP_APP = 'first-home-savings';
-// 備份檔格式沒變（只多了 balance_adjust 類型和 lifeEvents），舊備份檔可以直接匯入
+// 備份檔格式沒變（只多了 balance_adjust 類型、lifeEvents、holdings），舊備份檔可以直接匯入
 export const BACKUP_VERSION = 1;
 
 export interface BackupData {
@@ -271,6 +341,8 @@ export interface BackupData {
   wishlistItems: WishlistItemRow[];
   /** 舊備份檔沒有這個欄位，匯入時改用預設事件 */
   lifeEvents?: LifeEventRow[];
+  /** 我的 ETF 持股；舊備份檔沒有這個欄位 */
+  holdings?: HoldingRow[];
 }
 
 export interface BackupFile {
@@ -283,7 +355,7 @@ export interface BackupFile {
 /** 匯出全部資料，並記下這次備份時間 */
 export async function exportAll(): Promise<BackupFile> {
   const db = getDb();
-  const file = await db.transaction('r', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents], async () => ({
+  const file = await db.transaction('r', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents, db.holdings], async () => ({
     app: BACKUP_APP,
     version: BACKUP_VERSION,
     exportedAt: now(),
@@ -294,6 +366,7 @@ export async function exportAll(): Promise<BackupFile> {
       houses: await db.houses.toArray(),
       wishlistItems: await db.wishlistItems.toArray(),
       lifeEvents: await db.lifeEvents.orderBy('month').toArray(),
+      holdings: await db.holdings.toArray(),
     },
   }));
   await db.meta.put({ key: 'lastBackupAt', value: file.exportedAt });
@@ -382,11 +455,15 @@ export function parseBackup(text: string): ParsedBackup {
           isStr(e.id) && isStr(e.name) && isStr(e.month) && /^\d{4}-(0[1-9]|1[0-2])$/.test(e.month),
         ).map((e) => ({ ...e, createdAt: isStr(e.createdAt) ? e.createdAt : now() }));
 
+  const holdings = checkArray<HoldingRow>(d.holdings, '我的 ETF', (h) =>
+    isStr(h.code) && isEtfCode(h.code) && Number.isInteger(h.shares) && (h.shares as number) > 0,
+  ).map((h) => ({ ...h, name: isStr(h.name) ? h.name : h.code, updatedAt: isStr(h.updatedAt) ? h.updatedAt : now() }));
+
   const file: BackupFile = {
     app: BACKUP_APP,
     version: raw.version,
     exportedAt: isStr(raw.exportedAt) ? raw.exportedAt : '',
-    data: { settings, transactions, taskDone, houses, wishlistItems, ...(lifeEvents ? { lifeEvents } : {}) },
+    data: { settings, transactions, taskDone, houses, wishlistItems, ...(lifeEvents ? { lifeEvents } : {}), holdings },
   };
   return {
     file,
@@ -404,16 +481,17 @@ export function parseBackup(text: string): ParsedBackup {
 export async function importAll(file: BackupFile): Promise<void> {
   const db = getDb();
   const { data } = file;
-  await db.transaction('rw', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents, db.meta], async () => {
+  await db.transaction('rw', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents, db.holdings, db.meta], async () => {
     // 匯入的資料已經包含存款紀錄，不需要再顯示第一次開啟的引導
     await db.meta.put({ key: 'onboarded', value: now() });
-    await Promise.all([db.settings.clear(), db.transactions.clear(), db.taskDone.clear(), db.houses.clear(), db.wishlistItems.clear(), db.lifeEvents.clear()]);
+    await Promise.all([db.settings.clear(), db.transactions.clear(), db.taskDone.clear(), db.houses.clear(), db.wishlistItems.clear(), db.lifeEvents.clear(), db.holdings.clear()]);
     await db.settings.put(data.settings ?? { id: 'main', ...DEFAULT_SETTINGS, updatedAt: now() });
     await db.transactions.bulkPut(data.transactions);
     await db.taskDone.bulkPut(data.taskDone);
     await db.houses.bulkPut(data.houses);
     await db.wishlistItems.bulkPut(data.wishlistItems);
     await db.lifeEvents.bulkPut(data.lifeEvents ?? defaultLifeEvents());
+    await db.holdings.bulkPut(data.holdings ?? []);
   });
 }
 

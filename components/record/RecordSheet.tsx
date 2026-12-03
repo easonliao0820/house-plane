@@ -181,6 +181,9 @@ export default function RecordSheet({ open, onClose, inputRef }: Props) {
           <div className={styles.field}>
             <span className={styles.label}>帳戶</span>
             <Segmented label="帳戶" value={account} options={ACCOUNT_OPTIONS} onChange={setAccount} />
+            {account === 'etf' && (
+              <p className={styles.hint}>有買賣 ETF 的話，記得到「更多 → 我的 ETF」把股數改成新的總數。</p>
+            )}
           </div>
         )}
 

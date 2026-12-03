@@ -19,6 +19,7 @@
   - 開發模式可以在網址加 `?today=2030-03-15` 模擬今天的日期（正式版無效），用來測試上班中、年終月份等情境。
 - **樣式**：SCSS。
 - **資料儲存**：**不需要登入、沒有後端**。所有資料只存在本機瀏覽器的 IndexedDB（用 Dexie 操作），不會傳到任何伺服器。
+  - 唯一的例外是 `app/api/etf-prices/route.ts`：只轉送證交所公開的「全部 ETF 收盤價」（瀏覽器不能直接抓），不接收任何使用者資料；持股與市值都在手機上計算。
   - 手機和電腦的資料**不會同步**；換裝置或備份靠「匯出／匯入」（見 4.5）。
   - 開啟 app 時呼叫 `navigator.storage.persist()`，請瀏覽器不要自動清除資料。
   - iPhone Safari 超過 7 天沒開網站可能清掉資料，**加到主畫面**當 app 用就不會，所以 PWA 很重要；首頁要提醒還沒加到主畫面的使用者。
@@ -137,6 +138,7 @@
 
 - **計畫設定**（第 5.1 節的所有假設）。改完立刻重算，並顯示「達標月份從 X 變成 Y」。有「恢復預設」按鈕，要確認。
   - 改動先存在草稿，底部浮出預覽列（達標月份變化＋「還原」「儲存」），按儲存才寫入；欄位不合理時標出錯誤並列出要修正的欄位名稱，不能儲存。
+- **我的 ETF**：記下持有的上市 ETF 代號與目前總股數（`holdings`）。開啟 app 時（最多一小時一次）抓收盤價，`股數 × 收盤價` 和帳上 ETF 餘額的差額自動記成一筆「ETF 市值」調整（`auto: true`），**同一天只保留一筆**（再更新就改那一筆）。有任何一檔查不到價格就不調帳。記一筆選 ETF 帳戶時提醒去更新股數。
 - **看屋筆記**：新增、編輯、刪除物件。欄位：名稱或地址（必填）、區域、看屋日期、總價（萬元）、建坪、屋齡、樓層、喜歡程度 1–5、優點、缺點。自動算每坪單價。可以依最新、最喜歡、單價最低、總價最低排序。
 - **房貸試算**：輸入房價（預設是計畫的目標房價）、貸款成數、年利率、年限、寬限期。顯示每月房貸、寬限期月付、總利息、頭期款，以及房貸佔買房時預估月薪的比例（三分之一以內：合理；超過一半：壓力很大）。
 - **每月目標表**：完整的每月目標與目標累計表格（唯讀），給想看細節時用。
@@ -264,9 +266,14 @@ wishRatio = wishTotal / furnitureBudget
 - `taskDone`：`taskId`（PK）、`doneAt`
 - `houses`：`id`、`name`、`area`、`visitDate`、`priceWan`、`ping`、`age`、`floor`、`score`、`pros`、`cons`、`createdAt`
 - `wishlistItems`：`id`、`name`、`room`（`living` / `bedroom` / `kitchen` / `bathroom` / `balcony` / `other`）、`price`（整數，元，可空）、`priority`（`must` / `want` / `dream`）、`url`、`note`、`bought`（布林）、`boughtAt`、`createdAt`
-- `meta`：`key`（PK）、`value`。目前用來記 `lastBackupAt`、`onboarded`。
+- `lifeEvents`：`id`、`name`、`month`（`YYYY-MM`）、`createdAt`。上班前的人生事件（實習、當兵、碩士…），顯示在首頁倒數進度條；預設實習 2027-02、當兵 2027-07，「上班」固定用 `startMonth`。
+- `holdings`：`code`（PK，證交所代號）、`name`、`shares`（整數）、`updatedAt`。
+- `transactions` 另有選填的 `auto`（布林）：我的 ETF 自動更新市值產生的調整。`settings` 另有選填的 `goalMonth`（想要的買房月份，只顯示和計畫的差距）。
+- `meta`：`key`（PK）、`value`。目前用來記 `lastBackupAt`、`onboarded`、`etfPrices`（最近一次收盤價 JSON）、`etfSyncedAt`。
 
 資料庫版本：第 2 版起實際總額不加 `startBalance`。從第 1 版升級時，如果已有紀錄，自動補一筆金額 = `startBalance` 的「校正存款」（日期 = 最早一筆紀錄），總額不會改變。
+
+第 3 版新增 `lifeEvents`（升級與全新資料庫都放入預設事件）；第 4 版新增 `holdings`。舊備份檔沒有這兩個欄位時，匯入改用預設事件、沒有持股。
 
 第一次開啟時，如果沒有 `settings`，自動用預設值建立一筆。資料表結構有變動時，用 Dexie 的 `version().upgrade()` 遷移，不能讓舊資料消失。
 

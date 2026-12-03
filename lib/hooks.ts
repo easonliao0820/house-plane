@@ -12,7 +12,7 @@ import {
   type PlanSettings,
   type Schedule,
 } from './plan';
-import { getLastBackupAt, getTimelineStart } from './repo';
+import { getCachedPrices, getLastBackupAt, getTimelineStart } from './repo';
 import { useToday } from './useToday';
 
 /** 計畫設定。第一次開啟時由 <AppInit> 建立預設值，建立前回傳 undefined */
@@ -56,6 +56,19 @@ export function useLifeEvents() {
 /** 倒數進度條的起點 'YYYY-MM-DD'；還沒開始使用為 null，讀取中為 undefined */
 export function useTimelineStart() {
   return useLiveQuery(getTimelineStart);
+}
+
+/** 我的 ETF 持股（依代號排序）、最近一次的收盤價與更新時間 */
+export function useEtf() {
+  return useLiveQuery(async () => {
+    const db = getDb();
+    const [holdings, prices, syncedAt] = await Promise.all([
+      db.holdings.orderBy('code').toArray(),
+      getCachedPrices(),
+      db.meta.get('etfSyncedAt'),
+    ]);
+    return { holdings, prices, syncedAt: syncedAt?.value ?? null };
+  });
 }
 
 export function useLastBackupAt() {

@@ -3,7 +3,7 @@
 // - /_next/static/ 的檔案：檔名含版本雜湊、內容不會變，存過就直接用
 // - 其他（圖示、字型、manifest）：先用存的，背景再更新
 // 改這個檔案的邏輯時，請把 VERSION 加 1，舊的快取會被清掉。
-const VERSION = 1;
+const VERSION = 2;
 const CACHE = `first-home-v${VERSION}`;
 const PAGES = ['/', '/records', '/list', '/more', '/more/settings', '/more/houses', '/more/mortgage', '/more/schedule', '/more/backup', '/more/help'];
 
@@ -46,6 +46,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // 資料請求（例如 ETF 收盤價）一律直接上網抓，不存快取
+  if (url.pathname.startsWith('/api/')) return;
   // 頁面切換時 Next.js 抓的資料（RSC）不存；沒網路時 Next.js 會改用整頁載入，再由下面的頁面快取接手
   if (req.headers.get('RSC') || url.searchParams.has('_rsc')) return;
 

@@ -15,6 +15,8 @@ import {
   lifeTimeline,
   needBreakdown,
   goalGap,
+  holdingsValue,
+  etfAutoAdjustAmount,
   homeSummary,
   reachedMilestones,
   forecastTargetMonth,
@@ -411,5 +413,30 @@ describe('需要的現金明細、想要的買房月份', () => {
     expect(goalGap(plan, '2034-08')).toBe(0);
     expect(goalGap(plan, '')).toBeNull();
     expect(goalGap(null, '2034-08')).toBeNull();
+  });
+});
+
+describe('我的 ETF', () => {
+  const prices = { '0050': { close: 97.3 }, '00878': { close: 29.54 } };
+
+  it('股數 × 收盤價，四捨五入到元', () => {
+    const r = holdingsValue([{ code: '0050', shares: 1000 }, { code: '00878', shares: 333 }], prices);
+    expect(r.rows.map((x) => x.value)).toEqual([97_300, 9_837]);
+    expect(r.value).toBe(107_137);
+    expect(r.missing).toEqual([]);
+  });
+
+  it('查不到價格時不算總市值', () => {
+    const r = holdingsValue([{ code: '0050', shares: 10 }, { code: '00999', shares: 5 }], prices);
+    expect(r.value).toBeNull();
+    expect(r.missing).toEqual(['00999']);
+  });
+
+  it('每天只保留一筆自動調整', () => {
+    // 帳上 100,000，市值 103,000 → 記 +3,000
+    expect(etfAutoAdjustAmount(100_000, 0, 103_000)).toBe(3_000);
+    // 同一天再更新：帳上已含今天的 +3,000，市值變 102,000 → 那一筆改成 +2,000
+    expect(etfAutoAdjustAmount(103_000, 3_000, 102_000)).toBe(2_000);
+    expect(etfAutoAdjustAmount(100_000, 0, 100_000)).toBe(0);
   });
 });
