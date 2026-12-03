@@ -1,0 +1,145 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.app {
+  max-width: 480px;
+  margin: 0 auto;
+  overflow-x: clip;
+}
+
+.page {
+  min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 24px) $space-5 calc(env(safe-area-inset-bottom) + #{$tabbar-height} + 40px);
+}
+
+// 切換分頁：從右邊或左邊滑入
+// 用 backwards（不是 both）：動畫結束後不留下 transform，
+// 否則頁面裡 position: fixed 的元素會改成相對這個區塊定位
+.fromRight {
+  animation: slideFromRight 520ms $ease-out backwards;
+}
+
+.fromLeft {
+  animation: slideFromLeft 520ms $ease-out backwards;
+}
+
+@keyframes slideFromRight {
+  from {
+    opacity: 0;
+    transform: translateX(32%);
+  }
+}
+
+@keyframes slideFromLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-32%);
+  }
+}
+
+/* ===== 底部分頁列 ===== */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  max-width: 480px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr 76px 1fr 1fr;
+  align-items: center;
+  padding: 8px 12px calc(env(safe-area-inset-bottom) + 8px);
+  background: color-mix(in oklab, var(--bg) 82%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--line);
+}
+
+.tab {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 52px;
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 300ms;
+  -webkit-tap-highlight-color: transparent;
+
+  svg {
+    width: 24px;
+    height: 24px;
+    transition: transform 500ms $ease-spring;
+  }
+
+  &.active {
+    color: var(--primary-ink);
+    font-weight: 700;
+
+    svg {
+      transform: translateY(-2px) scale(1.12);
+    }
+  }
+}
+
+.iconWrap {
+  position: relative;
+  display: grid;
+}
+
+// 備份提醒的小紅點
+.dot {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--neg);
+  box-shadow: 0 0 0 2px var(--bg);
+  animation: dotIn 600ms $ease-spring both;
+}
+
+@keyframes dotIn {
+  from {
+    transform: scale(0);
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.fab {
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-top: -30px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  box-shadow: var(--shadow-2);
+  transition: transform 450ms $ease-spring;
+
+  svg {
+    width: 28px;
+    height: 28px;
+    transition: transform 450ms $ease-spring;
+  }
+
+  &:active {
+    transform: scale(0.86);
+  }
+}
+
+.fabOpen svg {
+  transform: rotate(135deg);
+}

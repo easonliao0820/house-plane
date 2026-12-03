@@ -1,0 +1,148 @@
+// 本機資料庫（IndexedDB，用 Dexie 操作）—— CLAUDE.md 第 8 節
+// 元件不要直接用這個檔案，請透過 lib/repo.ts 或 lib/hooks.ts。
+import Dexie, { type EntityTable } from 'dexie';
+import type { Account, PlanSettings, TransactionType } from './plan';
+
+/* ========== 資料表型別 ========== */
+
+export interface SettingsRow extends PlanSettings {
+  id: 'main';
+  updatedAt: string;
+}
+
+export interface TransactionRow {
+  id: string;
+  /** 'YYYY-MM-DD' */
+  date: string;
+  type: TransactionType;
+  account: Account;
+  /** 整數（元）。存入、提領存正數；ETF 市值調整、校正存款存差額，可正可負 */
+  amount: number;
+  note: string;
+  createdAt: string;
+}
+
+export interface TaskDoneRow {
+  taskId: string;
+  doneAt: string;
+}
+
+export interface HouseRow {
+  id: string;
+  name: string;
+  area: string;
+  visitDate: string | null;
+  priceWan: number | null;
+  ping: number | null;
+  age: number | null;
+  floor: string;
+  /** 喜歡程度 1–5 */
+  score: number | null;
+  pros: string;
+  cons: string;
+  createdAt: string;
+}
+
+export const ROOMS = ['living', 'bedroom', 'kitchen', 'bathroom', 'balcony', 'other'] as const;
+export type Room = (typeof ROOMS)[number];
+export const ROOM_LABELS: Record<Room, string> = {
+  living: '客廳',
+  bedroom: '臥室',
+  kitchen: '廚房',
+  bathroom: '浴室',
+  balcony: '陽台',
+  other: '其他',
+};
+
+export const PRIORITIES = ['must', 'want', 'dream'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+export const PRIORITY_LABELS: Record<Priority, string> = { must: '必要', want: '想要', dream: '夢想' };
+
+export interface WishlistItemRow {
+  id: string;
+  name: string;
+  room: Room;
+  /** 整數（元），可空 */
+  price: number | null;
+  priority: Priority;
+  url: string;
+  note: string;
+  bought: boolean;
+  boughtAt: string | null;
+  createdAt: string;
+}
+
+export interface MetaRow {
+  key: string;
+  value: string;
+}
+
+/* ========== 資料庫 ========== */
+
+export const DB_NAME = 'first-home-savings';
+
+export class AppDB extends Dexie {
+  settings!: EntityTable<SettingsRow, 'id'>;
+  transactions!: EntityTable<TransactionRow, 'id'>;
+  taskDone!: EntityTable<TaskDoneRow, 'taskId'>;
+  houses!: EntityTable<HouseRow, 'id'>;
+  wishlistItems!: EntityTable<WishlistItemRow, 'id'>;
+  meta!: EntityTable<MetaRow, 'key'>;
+
+  constructor(name = DB_NAME) {
+    super(name);
+    // 第一個欄位是主鍵，後面是索引。之後改結構請加新的 version(n) 並寫 upgrade()，不要改舊版本。
+    const stores = {
+      settings: 'id',
+      transactions: 'id, date, type',
+      taskDone: 'taskId',
+      houses: 'id, createdAt',
+      wishlistItems: 'id, room, priority, createdAt',
+      meta: 'key',
+    };
+    this.version(1).stores(stores);
+
+    // 第 2 版：實際總額不再自動加上「起始存款」。
+    // 舊資料如果已經有紀錄，補一筆「校正存款」＝起始存款，總額才不會變少。
+    this.version(2)
+      .stores(stores)
+      .upgrade(async (tx) => {
+        const txTable = tx.table<TransactionRow, string>('transactions');
+        const count = await txTable.count();
+        if (count === 0) return; // 沒有紀錄：之後由第一次開啟的引導來設定
+        const settings = await tx.table<SettingsRow, string>('settings').get('main');
+        const first = await txTable.orderBy('date').first();
+        const amount = settings?.startBalance ?? 0;
+        const createdAt = new Date().toISOString();
+        if (amount > 0) {
+          await txTable.add({
+            id: crypto.randomUUID(),
+            date: first?.date ?? createdAt.slice(0, 10),
+            type: 'balance_adjust',
+            account: 'cash',
+            amount,
+            note: '起始存款（自動轉換）',
+            createdAt,
+          });
+        }
+        await tx.table<MetaRow, string>('meta').put({ key: 'onboarded', value: createdAt });
+      });
+  }
+}
+
+let instance: AppDB | null = null;
+
+/** 取得資料庫（第一次呼叫時才建立，避免在伺服器端執行） */
+export function getDb(): AppDB {
+  if (!instance) instance = new AppDB();
+  return instance;
+}
+
+/** 測試用：刪掉資料庫並重新建立 */
+export async function resetDbForTest(): Promise<void> {
+  if (instance) {
+    instance.close();
+    await instance.delete();
+  }
+  instance = new AppDB();
+}

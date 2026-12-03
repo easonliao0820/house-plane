@@ -1,0 +1,65 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-3;
+}
+
+.big {
+  @include num;
+  margin: 4px 0 6px;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.warn {
+  box-shadow: inset 0 0 0 2px var(--neg);
+
+  .big {
+    color: var(--neg);
+  }
+}
+
+.block {
+  display: grid;
+  gap: $space-3;
+}
+
+.title {
+  font-size: $fs-card-title;
+  font-weight: 700;
+}
+
+.desc {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.secondary {
+  @include press(0.96);
+  min-height: 48px;
+  border-radius: $radius-control;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--primary-ink);
+  font-size: 15px;
+  font-weight: 700;
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.hiddenInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fileInfo {
+  font-weight: 500 !important;
+}

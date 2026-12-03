@@ -1,0 +1,133 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $space-3;
+  margin-bottom: $space-3;
+
+  div {
+    display: grid;
+    gap: 2px;
+  }
+
+  small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  b {
+    @include num;
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  p {
+    grid-column: 1 / -1;
+  }
+}
+
+.jump {
+  @include press(0.95);
+  grid-column: 1 / -1;
+  min-height: $tap-min;
+  border-radius: $radius-control;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.year {
+  margin-top: $space-4;
+}
+
+.yearHead {
+  @include num;
+  margin: 0 4px $space-2;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tableCard {
+  padding: 4px 10px;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th,
+  td {
+    @include num;
+    padding: 10px 4px;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  thead th {
+    padding-top: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  th:first-child {
+    text-align: left;
+  }
+
+  tbody th {
+    font-weight: 600;
+
+    small {
+      margin-left: 4px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--line);
+    scroll-margin: 120px;
+  }
+}
+
+.cum {
+  font-weight: 700;
+}
+
+.bonus {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.dim {
+  color: var(--muted);
+}
+
+// 這個月：淡綠底＋左側色條
+.now {
+  background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+// 達標月份
+.goal {
+  .cum {
+    color: var(--pos);
+  }
+
+  th::after {
+    content: '達標';
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--pos);
+    color: #fff;
+    font-size: 10px;
+  }
+}

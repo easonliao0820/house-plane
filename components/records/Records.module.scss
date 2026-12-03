@@ -1,0 +1,101 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.head {
+  margin-bottom: $space-4;
+  @include reveal(0);
+}
+
+.eyebrow {
+  @include num;
+  font-size: $fs-caption;
+  color: var(--muted);
+  margin-bottom: $space-1;
+}
+
+.title {
+  font-size: $fs-title;
+  font-weight: 800;
+}
+
+.filter {
+  margin-bottom: $space-2;
+  @include reveal(1);
+}
+
+.group {
+  margin-top: $space-5;
+  animation: groupIn 650ms $ease-out both;
+  animation-delay: calc((var(--i, 0) + 2) * #{$stagger});
+}
+
+@keyframes groupIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.groupHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: $space-2;
+  margin: 0 4px $space-2;
+  font-size: 14px;
+  font-weight: 700;
+
+  span:first-child {
+    @include num;
+  }
+}
+
+.groupStat {
+  @include num;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+
+  b {
+    font-weight: 700;
+    color: var(--ink);
+  }
+}
+
+.pos {
+  color: var(--pos) !important;
+}
+
+.card {
+  @include card;
+  padding: 2px 16px;
+  overflow: hidden;
+}
+
+.empty {
+  @include card;
+  @include reveal(2);
+  margin-top: $space-4;
+  padding: 36px 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.emptyMark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 12px;
+  border: 2px dashed var(--line);
+  border-radius: 18px;
+  font-size: 22px;
+}
+
+.skeleton {
+  height: 320px;
+  border-radius: $radius-card;
+  background: var(--card);
+  opacity: 0.5;
+}

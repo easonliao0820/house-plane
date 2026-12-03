@@ -1,0 +1,43 @@
+@use '../../styles/tokens' as *;
+
+.seg {
+  position: relative;
+  display: flex;
+  padding: 4px;
+  border-radius: $radius-control;
+  background: var(--bg);
+  border: 1px solid var(--line);
+
+  button {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 40px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    transition: color 300ms;
+
+    &.on {
+      color: var(--ink);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
+  transition:
+    left 450ms $ease-spring,
+    width 450ms $ease-spring;
+}

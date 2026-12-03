@@ -1,0 +1,116 @@
+// 各分頁共用的標題、卡片、空狀態樣式
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $space-3;
+  margin-bottom: $space-4;
+  @include reveal(0);
+}
+
+.eyebrow {
+  @include num;
+  font-size: $fs-caption;
+  color: var(--muted);
+  margin-bottom: $space-1;
+}
+
+.title {
+  font-size: $fs-title;
+  font-weight: 800;
+}
+
+.card {
+  @include card;
+  min-width: 0;
+}
+
+.caption {
+  @include num;
+  font-size: $fs-caption;
+  color: var(--muted);
+}
+
+.empty {
+  @include card;
+  margin-top: $space-3;
+  padding: 36px 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  @include reveal(2);
+}
+
+.emptyMark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 12px;
+  border: 2px dashed var(--line);
+  border-radius: 18px;
+  font-size: 22px;
+}
+
+.skeleton {
+  height: 320px;
+  border-radius: $radius-card;
+  background: var(--card);
+  opacity: 0.5;
+}
+
+// 卡片依序進場（--i 是第幾張）
+.reveal {
+  animation: pageReveal 700ms $ease-out both;
+  animation-delay: calc(var(--i, 0) * #{$stagger});
+}
+
+@keyframes pageReveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+
+// 主要按鈕（小）
+.addBtn {
+  @include press(0.9);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+// 返回按鈕（子頁面左上）
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: $tap-min;
+  margin: -10px 0 0 -8px;
+  padding: 0 8px;
+  color: var(--primary-ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}

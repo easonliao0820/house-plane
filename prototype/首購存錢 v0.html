@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>首購存錢 v0 原型</title>
+<meta name="theme-color" content="#F1EBE0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ===== 設計變數（對應 CLAUDE.md 3.1） ===== */
+:root {
+  /* 預設＝北歐 A 鼠尾草＋原木（淺色）；實際值由 JS applyPalette() 依淺色／深色套用 */
+  --primary: #6B8B77; --primary-soft: #E3EAE1; --primary-ink: #4A6655;
+  --bg: #F1EBE0; --card: #FBF8F2; --ink: #2E3230; --muted: #858882; --line: #E2D9CA;
+  --pos: #4F8C6C; --pos-soft: #E0EBDF; --neg: #B05A52; --neg-soft: #F3E3DD;
+  --amber: #C9A47E; --accent-soft: #EFE4D3; --accent-ink: #8A6A47;
+  --ring-a: #C3D4C3; --ring-b: #6B8B77; --glow: rgb(107 139 119 / .35); --stage: #D9D2C5;
+  --shadow-1: 0 1px 2px rgb(60 50 35 / .05), 0 6px 18px rgb(60 50 35 / .06);
+  --shadow-2: 0 8px 22px rgb(60 70 55 / .22);
+  --shadow-3: 0 -10px 40px rgb(60 50 35 / .14);
+  --card-border: transparent;
+  --r-card: 20px; --r-ctl: 14px; --r-sheet: 28px;
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --font-num: "Plus Jakarta Sans", "PingFang TC", "Noto Sans TC", sans-serif;
+  --font: "PingFang TC", "Noto Sans TC", "Plus Jakarta Sans", sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: var(--font); color: var(--ink); background: var(--stage, oklch(90% 0.02 60));
+  -webkit-font-smoothing: antialiased; text-wrap: pretty; transition: background .5s;
+}
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+input, textarea, select { font: inherit; color: inherit; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+/* ===== 手機外框（桌機才顯示） ===== */
+.stage { min-height: 100%; display: grid; place-items: center; padding: 32px 16px; }
+.phone {
+  width: 390px; height: 844px; border-radius: 52px; padding: 10px; background: #15110f;
+  box-shadow: 0 40px 80px rgb(60 30 10 / .25), inset 0 0 0 2px #2c2521;
+}
+.screen { position: relative; width: 100%; height: 100%; border-radius: 42px; overflow: hidden; background: var(--bg); isolation: isolate; }
+@media (max-width: 500px) {
+  .stage { padding: 0; display: block; height: 100%; }
+  .phone { width: 100%; height: 100%; border-radius: 0; padding: 0; box-shadow: none; background: none; }
+  .screen { border-radius: 0; }
+}
+
+/* ===== 分頁 ===== */
+.pages { position: absolute; inset: 0; }
+.page {
+  position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
+  padding: 56px 20px 128px; scrollbar-width: none;
+}
+.page::-webkit-scrollbar { display: none; }
+.page[hidden] { display: none; }
+@media (max-width: 500px) { .page { padding-top: calc(env(safe-area-inset-top) + 24px); } }
+
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; gap: 12px; }
+.eyebrow { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+h1 { font-size: 28px; font-weight: 800; letter-spacing: .01em; }
+h2 { font-size: 17px; font-weight: 700; }
+.chip { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-ink); font-weight: 600; white-space: nowrap; }
+
+.card {
+  background: var(--card); border-radius: var(--r-card); padding: 18px;
+  box-shadow: var(--shadow-1); border: 1px solid var(--card-border);
+}
+.stack > * + * { margin-top: 12px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.pos { color: var(--pos); } .neg { color: var(--neg); }
+
+/* 卡片依序進場 */
+.reveal { animation: reveal .7s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 50ms); }
+@keyframes reveal { from { opacity: 0; transform: translateY(18px) scale(.98); } }
+
+/* ===== 首頁圓環 ===== */
+.ring-card { text-align: center; padding: 22px 18px 20px; }
+.ring-wrap { position: relative; width: 236px; height: 236px; margin: 0 auto; }
+.ring-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.ring-track { fill: none; stroke: var(--primary-soft); stroke-width: 18; }
+.ring-bar { fill: none; stroke: url(#ringGrad); stroke-width: 18; stroke-linecap: round; filter: drop-shadow(0 4px 8px var(--glow)); }
+.ring-center { position: absolute; inset: 0; display: grid; place-content: center; gap: 2px; }
+.ring-pct { font-size: 46px; font-weight: 800; line-height: 1; }
+.ring-pct small { font-size: 20px; font-weight: 700; margin-left: 2px; }
+.ring-total { font-size: 15px; font-weight: 700; margin-top: 6px; }
+.ring-need { font-size: 12px; color: var(--muted); }
+.eta { margin-top: 14px; font-size: 15px; }
+.eta strong { color: var(--primary-ink); font-family: var(--font-num); }
+.absorb { animation: absorb .7s var(--ease-spring); }
+@keyframes absorb { 0% { transform: scale(1); } 35% { transform: scale(1.07); } 100% { transform: scale(1); } }
+
+/* 進度條 */
+.bar { height: 10px; border-radius: 999px; background: var(--primary-soft); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--primary); transition: width .9s var(--ease-spring); }
+.bar.over > i { background: var(--pos); }
+.bar.warn > i { background: var(--neg); }
+
+.month-row { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 0 10px; }
+.month-row .big { font-size: 26px; font-weight: 800; }
+.cheer { margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--pos); }
+.glow { animation: glow 1.6s var(--ease-out); }
+@keyframes glow {
+  0% { box-shadow: 0 0 0 0 transparent; }
+  25% { box-shadow: 0 0 0 6px var(--glow), 0 0 36px var(--glow); }
+  100% { box-shadow: var(--shadow-1); }
+}
+.pop-in { animation: popIn .6s var(--ease-spring) both; }
+@keyframes popIn { from { opacity: 0; transform: scale(.6) translateY(6px); } }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.stat-label { font-size: 13px; color: var(--muted); }
+.stat-val { font-size: 22px; font-weight: 800; margin-top: 6px; }
+.alloc-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin: 12px 0 8px; background: var(--primary-soft); }
+.alloc-bar i { display: block; transition: width .9s var(--ease-out); }
+.alloc-legend { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
+
+.countdown { text-align: center; padding: 24px 18px; }
+.countdown .big { font-size: 64px; font-weight: 800; color: var(--primary); line-height: 1; margin: 8px 0; }
+
+/* 紀錄列 */
+.tx { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.tx:first-child { border-top: 0; }
+.tx-icon { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--primary-soft); color: var(--primary-ink); }
+.tx-icon.pos { background: var(--pos-soft); color: var(--pos); }
+.tx-icon.neg { background: var(--neg-soft); color: var(--neg); }
+.tx-icon svg { width: 18px; height: 18px; }
+.tx-main { flex: 1; min-width: 0; }
+.tx-title { font-size: 15px; font-weight: 600; }
+.tx-sub { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx-amt { font-size: 16px; font-weight: 700; }
+.link { color: var(--primary-ink); font-weight: 600; font-size: 14px; padding: 10px 0 0; min-height: 44px; }
+.card-head { display: flex; justify-content: space-between; align-items: center; }
+
+.empty { text-align: center; padding: 28px 12px; color: var(--muted); font-size: 14px; }
+.empty .ph { width: 56px; height: 56px; border-radius: 18px; margin: 0 auto 12px; border: 2px dashed var(--line); display: grid; place-items: center; font-size: 11px; }
+
+/* ===== 底部分頁列與 ＋ ===== */
+.tabbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 84px; padding: 8px 12px 22px;
+  display: grid; grid-template-columns: 1fr 1fr 76px 1fr 1fr; align-items: center;
+  background: color-mix(in oklab, var(--bg) 82%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--line); z-index: 10;
+}
+.tab { display: grid; justify-items: center; gap: 3px; font-size: 11px; color: var(--muted); min-height: 48px; align-content: center; transition: color .3s; }
+.tab svg { width: 24px; height: 24px; transition: transform .5s var(--ease-spring); }
+.tab.active { color: var(--primary-ink); font-weight: 700; }
+.tab.active svg { transform: translateY(-2px) scale(1.12); }
+.fab {
+  justify-self: center; width: 62px; height: 62px; border-radius: 50%; margin-top: -30px;
+  background: var(--primary); color: #fff; box-shadow: var(--shadow-2); display: grid; place-items: center;
+  transition: transform .45s var(--ease-spring);
+}
+.fab svg { width: 28px; height: 28px; transition: transform .45s var(--ease-spring); }
+.fab:active { transform: scale(.86); }
+.fab.open svg { transform: rotate(135deg); }
+
+/* ===== 底部面板 ===== */
+.backdrop { position: absolute; inset: 0; background: rgb(30 15 5 / .38); opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 20; }
+.backdrop.show { opacity: 1; pointer-events: auto; }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; max-height: 92%; overflow-y: auto;
+  background: var(--card); border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding: 10px 20px 28px;
+  box-shadow: var(--shadow-3); transform: translateY(105%); transition: transform .55s var(--ease-spring);
+}
+.sheet.show { transform: translateY(0); }
+.sheet.closing { transition: transform .32s var(--ease-out); }
+.grabber { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 14px; }
+.sheet h2 { margin-bottom: 14px; }
+.amount-box { display: flex; align-items: baseline; gap: 6px; padding: 8px 4px 12px; border-bottom: 2px solid var(--line); transition: border-color .3s; }
+.amount-box:focus-within { border-color: var(--primary); }
+.amount-box span { font-size: 20px; font-weight: 700; color: var(--muted); }
+.amount-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 40px; font-weight: 800; }
+.amount-box.shake { animation: shake .45s; }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.quick { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 18px; }
+.qbtn { min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-ink); font-size: 13px; font-weight: 600; transition: transform .35s var(--ease-spring); }
+.qbtn:active { transform: scale(.9); }
+.field { margin-top: 14px; }
+.field > label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.seg { display: flex; padding: 4px; border-radius: var(--r-ctl); background: var(--bg); border: 1px solid var(--line); position: relative; }
+.seg button { flex: 1; min-height: 40px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--muted); position: relative; z-index: 1; transition: color .3s; }
+.seg button.on { color: var(--ink); }
+.seg .thumb { position: absolute; top: 4px; bottom: 4px; border-radius: 10px; background: var(--card); box-shadow: 0 1px 4px rgb(0 0 0 / .1); transition: left .45s var(--ease-spring), width .45s var(--ease-spring); }
+.input { width: 100%; min-height: 48px; padding: 0 14px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--bg); outline: 0; transition: border-color .2s; }
+.input:focus { border-color: var(--primary); }
+.hint { font-size: 13px; margin-top: 8px; color: var(--muted); }
+.btn-primary { width: 100%; min-height: 52px; border-radius: var(--r-ctl); background: var(--primary); color: #fff; font-weight: 700; font-size: 16px; margin-top: 20px; transition: transform .4s var(--ease-spring); box-shadow: var(--shadow-2); }
+.btn-primary:active { transform: scale(.96); }
+.btn-ghost { width: 100%; min-height: 48px; border-radius: var(--r-ctl); color: var(--neg); font-weight: 600; margin-top: 8px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ===== 飛行金額、提示、彩帶 ===== */
+.fly { position: absolute; z-index: 30; pointer-events: none; padding: 8px 14px; border-radius: 999px; background: var(--primary); color: #fff; font-weight: 800; font-size: 18px; box-shadow: var(--shadow-2); white-space: nowrap; }
+.toast {
+  position: absolute; top: 18px; left: 50%; z-index: 40; transform: translate(-50%, -140%);
+  padding: 12px 18px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600;
+  box-shadow: 0 10px 30px rgb(0 0 0 / .2); transition: transform .55s var(--ease-spring); white-space: nowrap;
+}
+.toast.show { transform: translate(-50%, 0); }
+canvas.confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 35; }
+.celebrate {
+  position: absolute; inset: 0; z-index: 36; display: grid; place-content: center; text-align: center; gap: 10px; padding: 32px;
+  background: radial-gradient(circle at 50% 45%, var(--ring-a), var(--primary));
+  color: #fff; opacity: 0; pointer-events: none; transition: opacity .5s;
+}
+.celebrate.show { opacity: 1; pointer-events: auto; }
+.celebrate .big { font-size: 34px; font-weight: 800; }
+.celebrate.show .big { animation: popIn .9s var(--ease-spring) .15s both; }
+.celebrate button { margin-top: 18px; min-height: 48px; padding: 0 24px; border-radius: 999px; background: #fff; color: var(--primary-ink); font-weight: 700; justify-self: center; }
+
+/* ===== 紀錄頁 ===== */
+.month-group { margin-top: 18px; }
+.month-group h3 { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin: 0 4px 8px; }
+.month-group h3 span { font-weight: 500; color: var(--muted); font-size: 12px; }
+
+/* ===== 清單頁 ===== */
+.top-seg { margin-bottom: 16px; }
+.phase { padding: 0; overflow: hidden; }
+.phase-head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 16px 18px; min-height: 56px; text-align: left; }
+.phase-head h2 { flex: 1; }
+.phase-head .count { font-size: 13px; color: var(--muted); }
+.phase-head .caret { transition: transform .45s var(--ease-spring); color: var(--muted); }
+.phase.open .caret { transform: rotate(180deg); }
+.phase-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s var(--ease-out); }
+.phase.open .phase-body { grid-template-rows: 1fr; }
+.phase-body > div { overflow: hidden; padding: 0 18px; }
+.phase.open .phase-body > div { padding-bottom: 10px; }
+.now-tag { font-size: 11px; font-weight: 700; color: #fff; background: var(--primary); padding: 3px 8px; border-radius: 999px; }
+
+.check-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; min-height: 52px; border-top: 1px solid var(--line); width: 100%; text-align: left; }
+.check-row:first-child { border-top: 0; }
+.check {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center;
+  transition: background .3s, border-color .3s; color: #fff;
+}
+.check svg { width: 14px; height: 14px; opacity: 0; transform: scale(.3); transition: transform .5s var(--ease-spring), opacity .2s; }
+.done .check { background: var(--pos); border-color: var(--pos); }
+.done .check svg { opacity: 1; transform: scale(1); }
+.check-text { flex: 1; font-size: 15px; position: relative; transition: color .3s; }
+.check-text::after { content: ""; position: absolute; left: 0; top: 50%; height: 1.5px; width: 0; background: var(--muted); transition: width .45s var(--ease-out); }
+.done .check-text { color: var(--muted); }
+.done .check-text::after { width: 100%; }
+.check-pop .check { animation: checkPop .6s var(--ease-spring); }
+@keyframes checkPop { 40% { transform: scale(1.35); } }
+
+/* 願望清單 */
+.wish-sum .big { font-size: 26px; font-weight: 800; }
+.chips { display: flex; gap: 8px; margin: 16px 0 4px; overflow-x: auto; scrollbar-width: none; }
+.fchip { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; transition: all .3s var(--ease-spring); }
+.fchip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.room h3 { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; font-weight: 700; margin: 18px 4px 8px; }
+.room h3 span { font-size: 12px; font-weight: 500; color: var(--muted); }
+.wish { display: flex; align-items: center; gap: 12px; padding: 8px 0; min-height: 56px; border-top: 1px solid var(--line); }
+.wish:first-child { border-top: 0; }
+.wish .check-text { font-size: 15px; font-weight: 600; }
+.wish-body { flex: 1; min-width: 0; text-align: left; display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.tag { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; flex: none; }
+.tag.must { background: var(--primary-soft); color: var(--primary-ink); }
+.tag.want { background: var(--pos-soft); color: var(--pos); }
+.tag.dream { background: var(--accent-soft); color: var(--accent-ink); }
+.wish-price { font-size: 14px; font-weight: 700; flex: none; }
+.add-btn { min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--primary); color: #fff; font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; transition: transform .4s var(--ease-spring); }
+.add-btn:active { transform: scale(.9); }
+
+/* 更多 */
+.menu-item { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 56px; padding: 0 4px; border-top: 1px solid var(--line); font-size: 15px; }
+.menu-item:first-child { border-top: 0; }
+.appearance h2 { margin-bottom: 4px; }
+.appearance .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.appearance .seg svg { width: 16px; height: 16px; }
+/* 切換淺色／深色時，整個畫面柔和換色 */
+.theme-fade, .theme-fade * { transition: background-color .5s ease, color .5s ease, border-color .5s ease, box-shadow .5s ease !important; }
+.v0-note { font-size: 12px; color: var(--muted); text-align: center; margin-top: 20px; }
+
+/* ===== Tweaks 面板（原型用，不屬於 app） ===== */
+.tweaks-toggle { position: fixed; right: 16px; bottom: 16px; z-index: 100; min-height: 40px; padding: 0 16px; border-radius: 999px; background: #2B2420; color: #fff; font-size: 13px; font-weight: 700; font-family: var(--font-num); }
+.tweaks { position: fixed; right: 16px; bottom: 66px; z-index: 100; width: 260px; padding: 16px; border-radius: 18px; background: #2B2420; color: #F3ECE6; font-size: 13px; box-shadow: 0 20px 50px rgb(0 0 0 / .3); }
+.tweaks[hidden] { display: none; }
+.tweaks h4 { font-family: var(--font-num); font-size: 14px; margin-bottom: 10px; }
+.tweaks label { display: block; margin: 10px 0 4px; color: #A89C93; }
+.tweaks select, .tweaks button.tw { width: 100%; min-height: 34px; border-radius: 10px; border: 1px solid #3A312B; background: #1C1815; color: #F3ECE6; padding: 0 10px; }
+.tweaks button.tw { margin-top: 6px; text-align: left; }
+.tweaks .tw-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+
+/* 減少動態：只保留淡入淡出 */
+.rm *, .rm *::before, .rm *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="phone">
+    <div class="screen" id="screen">
+      <div class="pages">
+        <section class="page" id="page-home"></section>
+        <section class="page" id="page-records" hidden></section>
+        <section class="page" id="page-list" hidden></section>
+        <section class="page" id="page-more" hidden></section>
+      </div>
+
+      <nav class="tabbar" aria-label="主要分頁">
+        <button class="tab active" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z"/></svg>首頁</button>
+        <button class="tab" data-tab="records"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>紀錄</button>
+        <button class="fab" id="fab" aria-label="記一筆"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="tab" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12 3 3 5-6"/></svg>清單</button>
+        <button class="tab" data-tab="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>更多</button>
+      </nav>
+
+      <div class="backdrop" id="backdrop"></div>
+
+      <!-- 記一筆面板 -->
+      <div class="sheet" id="txSheet" role="dialog" aria-label="記一筆">
+        <div class="grabber"></div>
+        <h2 id="txSheetTitle">記一筆</h2>
+        <div class="seg" id="typeSeg" data-value="deposit">
+          <span class="thumb"></span>
+          <button data-v="deposit" class="on">存入</button><button data-v="withdraw">提領</button><button data-v="etf_adjust">ETF 市值調整</button>
+        </div>
+        <div class="field">
+          <label id="amountLabel" for="amount">金額</label>
+          <div class="amount-box" id="amountBox"><span class="num">NT$</span><input id="amount" class="num" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+          <p class="hint" id="etfHint" hidden></p>
+        </div>
+        <div class="quick" id="quick"></div>
+        <div class="field" id="accountField">
+          <label>帳戶</label>
+          <div class="seg" id="accountSeg" data-value="cash">
+            <span class="thumb"></span>
+            <button data-v="cash" class="on">現金</button><button data-v="etf">ETF</button>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="txDate">日期</label><input id="txDate" class="input num" type="date"></div>
+          <div class="field"><label for="txNote">備註（選填）</label><input id="txNote" class="input" placeholder="例如：薪水"></div>
+        </div>
+        <button class="btn-primary" id="saveTx">儲存</button>
+      </div>
+
+      <!-- 願望清單面板 -->
+      <div class="sheet" id="wishSheet" role="dialog" aria-label="願望清單項目">
+        <div class="grabber"></div>
+        <h2 id="wishSheetTitle">新增想放的東西</h2>
+        <div class="field"><label for="wName">名稱（必填）</label><input id="wName" class="input" placeholder="例如：三人座沙發"></div>
+        <div class="row2">
+          <div class="field"><label for="wRoom">房間</label>
+            <select id="wRoom" class="input"></select></div>
+          <div class="field"><label for="wPrice">預估價格（元）</label><input id="wPrice" class="input num" inputmode="numeric" placeholder="選填"></div>
+        </div>
+        <div class="field">
+          <label>優先度</label>
+          <div class="seg" id="prioSeg" data-value="want">
+            <span class="thumb"></span>
+            <button data-v="must">必要</button><button data-v="want" class="on">想要</button><button data-v="dream">夢想</button>
+          </div>
+        </div>
+        <div class="field"><label for="wUrl">參考連結（選填）</label><input id="wUrl" class="input" inputmode="url" placeholder="https://"></div>
+        <div class="field"><label for="wNote">備註（選填）</label><input id="wNote" class="input" placeholder="尺寸、顏色…"></div>
+        <button class="btn-primary" id="saveWish">儲存</button>
+        <button class="btn-ghost" id="delWish" hidden>刪除</button>
+      </div>
+
+      <div class="toast" id="toast" role="status"></div>
+      <canvas class="confetti" id="confetti"></canvas>
+      <div class="celebrate" id="celebrate">
+        <div class="big">存到買房的錢了</div>
+        <p>NT$ <span class="num" id="celebrateAmt"></span>，可以開始出價了。</p>
+        <button id="celebrateClose">好的</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Tweaks：原型調整用，不屬於 app 功能 -->
+<button class="tweaks-toggle" id="tweaksToggle">Tweaks</button>
+<div class="tweaks" id="tweaks" hidden>
+  <h4>Tweaks</h4>
+  <label for="twScene">情境（示意資料）</label>
+  <select id="twScene"><option value="working">上班中（2030/03/15）</option><option value="before">還沒上班（2026/12/02）</option><option value="empty">上班中・沒有任何紀錄</option></select>
+  <label>動畫測試</label>
+  <button class="tw" id="twMilestone">播放 25% 里程碑彩帶</button>
+  <button class="tw" id="twFinal">播放 100% 全螢幕慶祝</button>
+  <div class="tw-row"><input type="checkbox" id="twReduce"><span>模擬「減少動態效果」</span></div>
+</div>
+
+<script src="plan.js"></script>
+<script>
+/* =========================================================
+   首購存錢 v0 原型
+   - 所有紀錄、願望清單都是「示意資料」，只存在記憶體，重新整理就會還原
+   - 計算邏輯在 plan.js（已通過 CLAUDE.md 第 6 節驗收數字）
+   ========================================================= */
+const P = Plan.DEFAULTS;
+const S = Plan.schedule(P);
+const NEED = S.need;
+const fmt = (n) => Math.round(n).toLocaleString('zh-TW');
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const screen = $('#screen');
+
+const ICON = {
+  in: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  etf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 6-6 4 4 8-8M15 7h6v6"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  caret: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>',
+  chev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>',
+};
+
+/* ---------- 示意資料 ---------- */
+function sampleTx() {
+  const tx = []; let id = 1;
+  for (const r of S.rows.slice(0, 20)) {
+    const mm = String(r.m).padStart(2, '0');
+    const etf = 20000;
+    tx.push({ id: id++, date: `${r.y}-${mm}-05`, type: 'deposit', account: 'etf', amount: etf, note: 'ETF 定期定額' });
+    tx.push({ id: id++, date: `${r.y}-${mm}-05`, type: 'deposit', account: 'cash', amount: r.save - etf, note: '薪水' });
+    if (r.bonus) tx.push({ id: id++, date: `${r.y}-${mm}-20`, type: 'deposit', account: 'cash', amount: r.bonus, note: '年終' });
+  }
+  tx.push({ id: id++, date: '2029-12-31', type: 'etf_adjust', account: 'etf', amount: 16000, note: '年底市值' });
+  tx.push({ id: id++, date: '2030-02-28', type: 'etf_adjust', account: 'etf', amount: 12000, note: '' });
+  tx.push({ id: id++, date: '2030-03-05', type: 'deposit', account: 'etf', amount: 20000, note: 'ETF 定期定額' });
+  return tx;
+}
+function sampleWishes() {
+  // 示意資料：之後由使用者自己新增
+  return [
+    { id: 1, name: '三人座沙發', room: 'living', price: 35000, priority: 'want', bought: false },
+    { id: 2, name: '電視櫃', room: 'living', price: 8000, priority: 'want', bought: false },
+    { id: 3, name: '投影機', room: 'living', price: 30000, priority: 'dream', bought: false },
+    { id: 4, name: '雙人床架＋床墊', room: 'bedroom', price: 42000, priority: 'must', bought: false },
+    { id: 5, name: '系統衣櫃', room: 'bedroom', price: 60000, priority: 'must', bought: false },
+    { id: 6, name: '冰箱', room: 'kitchen', price: 32000, priority: 'must', bought: false },
+    { id: 7, name: '洗碗機', room: 'kitchen', price: 28000, priority: 'dream', bought: false },
+    { id: 8, name: '洗脫烘洗衣機', room: 'balcony', price: 38000, priority: 'must', bought: false },
+    { id: 9, name: '除濕機', room: 'other', price: 9000, priority: 'must', bought: true },
+  ];
+}
+const ROOMS = [['living', '客廳'], ['bedroom', '臥室'], ['kitchen', '廚房'], ['bathroom', '浴室'], ['balcony', '陽台'], ['other', '其他']];
+const ROOM_NAME = Object.fromEntries(ROOMS);
+const PRIO = { must: '必要', want: '想要', dream: '夢想' };
+const TASKS = [
+  ['grad', '現在到畢業', ['辦一張信用卡，每月小額消費並全額準時繳清', '不分期、不預借現金、不辦信貸', '實習期間每月先存一部分，練習自動轉帳']],
+  ['army', '服役一年', ['退伍時存到約 19 萬元（含實習存下的錢）', '入伍訓練通過，領到專業加給', '開一個頭期款專用帳戶']],
+  ['y1', '上班第 1 年', ['設定好薪轉帳戶（確認公司指定哪家銀行）', '發薪日自動轉帳到頭期款帳戶', '設定 ETF 定期定額', '問清楚調薪月份、年終月數、員工持股信託']],
+  ['y23', '上班第 2–3 年', ['每年加薪後調高自動轉帳金額', '帶著專案成果找主管談調薪', '每季看一次三重、汐止的實價登錄']],
+  ['y45', '上班第 4–5 年', ['假日開始看屋，記在看屋筆記', 'ETF 開始分批賣出', '請薪轉銀行試算可貸額度與利率']],
+  ['pre', '買房前一年', ['頭期款全部換成現金', '查有沒有新的首購優惠貸款', '鎖定 2～3 間比價後出價', '簽約走履約保證，買後保留預備金']],
+  ['check', '看屋檢查', ['走路 10 分鐘內到捷運或台鐵', '有電梯、有管理', '格局方正，每個房間都有窗', '沒有漏水、壁癌', '不是海砂屋、輻射屋、凶宅', '問清楚水電管線狀況', '汐止要查是否淹過水', '白天晚上各去一次，實際通勤一趟']],
+];
+
+/* ---------- 狀態 ---------- */
+const state = {
+  scene: 'working', tab: 'home', today: { y: 2030, m: 3, d: 15 },
+  tx: sampleTx(), wishes: sampleWishes(),
+  done: new Set(['grad-0', 'grad-1', 'grad-2', 'army-0', 'army-1', 'army-2', 'y1-0', 'y1-1', 'y1-2', 'y1-3', 'y23-0']),
+  listTab: 'todo', wishFilter: 'all', openPhase: null, recFilter: 'all',
+  celebrated: new Set([0.1, 0.25]), editingWish: null, nextId: 1000,
+};
+
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || $('#twReduce').checked;
+const todayStr = () => `${state.today.y}-${String(state.today.m).padStart(2, '0')}-${String(state.today.d).padStart(2, '0')}`;
+const curIndex = () => Plan.monthIndex(P, state.today.y, state.today.m);
+const signed = (t) => t.type === 'withdraw' ? -t.amount : t.amount;
+
+function totals() {
+  let cash = P.startBalance, etf = 0;
+  for (const t of state.tx) { if (t.account === 'etf') etf += signed(t); else cash += signed(t); }
+  return { cash, etf, total: cash + etf };
+}
+function monthSaved(y, m) {
+  const key = `${y}-${String(m).padStart(2, '0')}`;
+  return state.tx.filter((t) => t.date.startsWith(key) && t.type !== 'etf_adjust').reduce((a, t) => a + signed(t), 0);
+}
+function monthGoal(i) { const r = S.rows[i - 1]; return r ? r.save + r.bonus : S.rows[S.rows.length - 1].save; }
+
+/* ---------- 動畫小工具 ---------- */
+const easeOutExpo = (t) => t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
+const easeOutBack = (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+function tween(dur, ease, fn) {
+  return new Promise((res) => {
+    if (reduceMotion()) { fn(1); return res(); }
+    const t0 = performance.now();
+    const step = (now) => { const t = Math.min(1, (now - t0) / dur); fn(ease(t)); t < 1 ? requestAnimationFrame(step) : res(); };
+    requestAnimationFrame(step);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion() ? 0 : ms));
+
+/* ---------- 首頁 ---------- */
+const R = 92, C = 2 * Math.PI * R;
+function setRing(ratio) {
+  const bar = $('#ringBar'); if (!bar) return;
+  bar.style.strokeDashoffset = C * (1 - Math.max(0, Math.min(1.02, ratio)));
+}
+function renderHome(opts = {}) {
+  const el = $('#page-home');
+  const { cash, etf, total } = totals();
+  const before = state.scene === 'before';
+  const i = curIndex();
+  let html = `
+    <header class="page-head reveal" style="--i:0">
+      <div><p class="eyebrow num">${state.today.y} 年 ${state.today.m} 月 ${state.today.d} 日</p><h1>首購存錢</h1></div>
+      <span class="chip num">${before ? '準備中' : `上班第 ${i} 個月`}</span>
+    </header>
+    <section class="card ring-card reveal" style="--i:1">
+      <div class="ring-wrap" id="ringWrap">
+        <svg viewBox="0 0 220 220" aria-hidden="true">
+          <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" style="stop-color:var(--ring-a)"/><stop offset="1" style="stop-color:var(--ring-b)"/></linearGradient></defs>
+          <circle class="ring-track" cx="110" cy="110" r="${R}"/>
+          <circle class="ring-bar" id="ringBar" cx="110" cy="110" r="${R}" stroke-dasharray="${C}" stroke-dashoffset="${C}"/>
+        </svg>
+        <div class="ring-center">
+          <div class="ring-pct num"><span id="pctNum">0</span><small>%</small></div>
+          <div class="ring-total num">NT$ <span id="totalNum">0</span></div>
+          <div class="ring-need num">目標 ${fmt(NEED)}</div>
+        </div>
+      </div>
+      <p class="eta">${etaText(total)}</p>
+    </section>`;
+
+  if (before) {
+    const months = Plan.monthIndex(P, state.today.y, state.today.m) * -1 + 1;
+    html += `
+    <section class="card countdown reveal" style="--i:2">
+      <p class="muted">距離開始上班還有</p>
+      <div class="big num">${months}</div>
+      <p class="muted">個月（${P.startMonth.replace('-', ' 年 ')} 月）</p>
+      <p style="margin-top:14px">起始存款 <strong class="num">NT$ ${fmt(P.startBalance)}</strong></p>
+    </section>`;
+  } else {
+    const saved = monthSaved(state.today.y, state.today.m);
+    const goal = monthGoal(i);
+    const lead = total - S.rows[Math.min(i, S.rows.length) - 1].cum;
+    const n = Plan.etfPct(S.N, i);
+    const etfRatio = total > 0 ? Math.max(0, etf) / total : 0;
+    html += `
+    <section class="card reveal" id="monthCard" style="--i:2">
+      <div class="card-head"><h2>${state.today.m} 月</h2><span class="small muted num">目標 ${fmt(goal)}</span></div>
+      <div class="month-row"><span class="big num" id="monthSaved">${fmt(saved)}</span><span class="small muted num">還差 ${fmt(Math.max(0, goal - saved))}</span></div>
+      <div class="bar ${saved >= goal ? 'over' : ''}" id="monthBar"><i></i></div>
+      ${saved >= goal ? `<p class="cheer" id="cheer">本月目標達成${saved > goal ? `，還多存了 <span class="num">${fmt(saved - goal)}</span>` : ''}！</p>` : ''}
+    </section>
+    <div class="grid2">
+      <section class="card reveal" style="--i:3">
+        <p class="stat-label">${lead >= 0 ? '領先計畫' : '落後計畫'}</p>
+        <p class="stat-val num ${lead >= 0 ? 'pos' : 'neg'}">${lead >= 0 ? '+' : '−'}${fmt(Math.abs(lead))}</p>
+        <p class="small muted" style="margin-top:4px">和本月目標累計相比</p>
+      </section>
+      <section class="card reveal" style="--i:4">
+        <p class="stat-label">資產配置</p>
+        <p class="stat-val num">ETF ${Math.round(etfRatio * 100)}%</p>
+        <div class="alloc-bar"><i id="allocEtf" style="width:0;background:var(--primary)"></i><i style="flex:1;background:var(--amber)"></i></div>
+        <div class="alloc-legend"><span><i class="dot" style="background:var(--primary)"></i>ETF</span><span><i class="dot" style="background:var(--amber)"></i>現金</span></div>
+        <p class="small muted" style="margin-top:6px">建議 ${Math.round(n)}%（僅供參考）</p>
+      </section>
+    </div>`;
+    html += `<section class="card reveal" style="--i:5">
+      <div class="card-head"><h2>最近紀錄</h2></div>
+      ${state.tx.length ? `<div style="margin-top:6px">${recentTx().map(txRow).join('')}</div>
+        <button class="link" data-goto="records">看全部 ›</button>`
+        : `<div class="empty"><div class="ph">＋</div>按下方 ＋ 記下第一筆存款</div>`}
+    </section>`;
+    el.dataset.etfRatio = etfRatio;
+    el.dataset.monthRatio = goal ? saved / goal : 0;
+  }
+  el.innerHTML = `<div class="stack">${html}</div>`;
+  if (opts.noReveal) $$('.reveal', el).forEach((n) => n.classList.remove('reveal'));
+
+  // 進場動畫：圓環回彈、數字滾動、進度條
+  const ratio = total / NEED;
+  const from = opts.from ?? 0, fromTotal = opts.fromTotal ?? 0;
+  setRing(from);
+  $('#pctNum').textContent = (from * 100).toFixed(1);
+  $('#totalNum').textContent = fmt(fromTotal);
+  const delay = opts.noReveal ? 0 : 220;
+  setTimeout(() => {
+    tween(1100, easeOutBack, (t) => setRing(from + (ratio - from) * t));
+    tween(1100, easeOutExpo, (t) => {
+      $('#pctNum').textContent = ((from + (ratio - from) * t) * 100).toFixed(1);
+      $('#totalNum').textContent = fmt(fromTotal + (total - fromTotal) * t);
+    });
+    const mb = $('#monthBar > i'); if (mb) mb.style.width = Math.min(100, el.dataset.monthRatio * 100) + '%';
+    const ab = $('#allocEtf'); if (ab) ab.style.width = el.dataset.etfRatio * 100 + '%';
+  }, reduceMotion() ? 0 : delay);
+}
+function etaText(total) {
+  if (state.scene === 'before') {
+    const r = S.rows[S.N - 1];
+    return `照計畫 <strong>${r.y} 年 ${r.m} 月</strong> 可以買房`;
+  }
+  const f = Plan.forecast(P, total, state.today.y, state.today.m);
+  return f ? `預計 <strong>${f.y} 年 ${f.m} 月</strong> 可以買房` : '照目前進度還達不到，請調整計畫';
+}
+function recentTx() { return [...state.tx].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).slice(0, 5); }
+function txRow(t) {
+  const label = t.type === 'deposit' ? '存入' : t.type === 'withdraw' ? '提領' : 'ETF 市值調整';
+  const v = signed(t);
+  const cls = t.type === 'etf_adjust' ? '' : v >= 0 ? 'pos' : 'neg';
+  const icon = t.type === 'etf_adjust' ? ICON.etf : v >= 0 ? ICON.in : ICON.out;
+  const [y, m, d] = t.date.split('-').map(Number);
+  return `<div class="tx"><div class="tx-icon ${cls}">${icon}</div>
+    <div class="tx-main"><div class="tx-title">${label}・${t.account === 'etf' ? 'ETF' : '現金'}</div>
+    <div class="tx-sub num">${m}/${d}${t.note ? '・' + t.note : ''}</div></div>
+    <div class="tx-amt num ${cls}">${v >= 0 ? '+' : '−'}${fmt(Math.abs(v))}</div></div>`;
+}
+
+/* ---------- 紀錄頁 ---------- */
+function renderRecords() {
+  const el = $('#page-records');
+  const list = state.tx.filter((t) => state.recFilter === 'all' || (state.recFilter === 'deposit' ? t.type === 'deposit' : t.type === 'etf_adjust'));
+  const groups = {};
+  for (const t of list) (groups[t.date.slice(0, 7)] ||= []).push(t);
+  const keys = Object.keys(groups).sort().reverse();
+  el.innerHTML = `
+    <header class="page-head reveal" style="--i:0"><div><p class="eyebrow">全部 ${state.tx.length} 筆</p><h1>紀錄</h1></div></header>
+    <div class="seg reveal" id="recSeg" data-value="${state.recFilter}" style="--i:1"><span class="thumb"></span>
+      <button data-v="all">全部</button><button data-v="deposit">只看存入</button><button data-v="etf">只看 ETF 調整</button></div>
+    ${keys.length ? keys.map((k, gi) => {
+      const [y, m] = k.split('-').map(Number);
+      const i = Plan.monthIndex(P, y, m);
+      return `<div class="month-group reveal" style="--i:${Math.min(gi + 2, 8)}">
+        <h3><b class="num">${y} 年 ${m} 月</b><span class="num">已存 ${fmt(monthSaved(y, m))} / 目標 ${fmt(monthGoal(i))}</span></h3>
+        <div class="card" style="padding:4px 16px">${groups[k].sort((a, b) => b.date.localeCompare(a.date)).map(txRow).join('')}</div></div>`;
+    }).join('') : `<div class="card empty reveal" style="--i:2;margin-top:16px"><div class="ph">＋</div>還沒有紀錄，按下方 ＋ 記下第一筆存款</div>`}
+    <p class="v0-note">v0 原型：點紀錄編輯、刪除會在正式版製作</p>`;
+  bindSeg($('#recSeg'), (v) => { state.recFilter = v; renderRecords(); });
+}
+
+/* ---------- 清單頁 ---------- */
+function currentPhase() {
+  if (state.scene === 'before') return 'grad';
+  const i = curIndex();
+  const n = S.N;
+  if (i <= 12) return 'y1';
+  if (i <= 36) return 'y23';
+  if (i < n - 12) return 'y45';
+  return 'pre';
+}
+function renderList(opts = {}) {
+  const el = $('#page-list');
+  const scroll = el.scrollTop;
+  el.innerHTML = `
+    <header class="page-head ${opts.noReveal ? '' : 'reveal'}" style="--i:0">
+      <div><p class="eyebrow">${state.listTab === 'todo' ? '一步一步來' : '未來的家裡要放什麼'}</p><h1>清單</h1></div>
+      ${state.listTab === 'wish' ? `<button class="add-btn" id="addWish">＋ 新增</button>` : ''}
+    </header>
+    <div class="seg top-seg ${opts.noReveal ? '' : 'reveal'}" id="listSeg" data-value="${state.listTab}" style="--i:1"><span class="thumb"></span>
+      <button data-v="todo">待辦</button><button data-v="wish">願望清單</button></div>
+    <div id="listBody"></div>`;
+  bindSeg($('#listSeg'), (v) => { state.listTab = v; renderListBody(true); renderListHeadOnly(); });
+  renderListBody(!opts.noReveal);
+  el.scrollTop = scroll;
+}
+function renderListHeadOnly() {
+  const head = $('#page-list .page-head');
+  head.innerHTML = `<div><p class="eyebrow">${state.listTab === 'todo' ? '一步一步來' : '未來的家裡要放什麼'}</p><h1>清單</h1></div>
+    ${state.listTab === 'wish' ? `<button class="add-btn pop-in" id="addWish">＋ 新增</button>` : ''}`;
+  const a = $('#addWish'); if (a) a.onclick = () => openWish(null);
+}
+function renderListBody(reveal) {
+  const body = $('#listBody');
+  body.innerHTML = state.listTab === 'todo' ? todoHTML(reveal) : wishHTML(reveal);
+  const a = $('#addWish'); if (a) a.onclick = () => openWish(null);
+  if (state.listTab === 'todo') bindTodo(); else bindWish();
+}
+function todoHTML(reveal) {
+  const cur = currentPhase();
+  if (state.openPhase === null) state.openPhase = cur;
+  return `<div class="stack">${TASKS.map(([key, title, items], pi) => {
+    const doneN = items.filter((_, j) => state.done.has(`${key}-${j}`)).length;
+    return `<section class="card phase ${state.openPhase === key ? 'open' : ''} ${reveal ? 'reveal' : ''}" data-phase="${key}" style="--i:${pi + 2}">
+      <button class="phase-head"><h2>${title}</h2>${key === cur ? '<span class="now-tag">目前</span>' : ''}
+        <span class="count num">${doneN}/${items.length}</span><span class="caret">${ICON.caret}</span></button>
+      <div class="phase-body"><div>${items.map((txt, j) => `
+        <button class="check-row ${state.done.has(`${key}-${j}`) ? 'done' : ''}" data-task="${key}-${j}">
+          <span class="check">${ICON.check}</span><span class="check-text">${txt}</span></button>`).join('')}
+      </div></div></section>`;
+  }).join('')}</div>`;
+}
+function bindTodo() {
+  $$('#listBody .phase-head').forEach((b) => b.onclick = () => {
+    const card = b.closest('.phase'); const key = card.dataset.phase;
+    const open = !card.classList.contains('open');
+    $$('#listBody .phase').forEach((c) => c.classList.remove('open'));
+    if (open) card.classList.add('open');
+    state.openPhase = open ? key : '';
+  });
+  $$('#listBody .check-row').forEach((b) => b.onclick = () => {
+    const id = b.dataset.task;
+    if (state.done.has(id)) state.done.delete(id); else state.done.add(id);
+    b.classList.toggle('done');
+    b.classList.remove('check-pop'); void b.offsetWidth; b.classList.add('check-pop');
+    const card = b.closest('.phase');
+    const items = TASKS.find((t) => t[0] === card.dataset.phase)[2];
+    const n = items.filter((_, j) => state.done.has(`${card.dataset.phase}-${j}`)).length;
+    const c = $('.count', card); c.textContent = `${n}/${items.length}`;
+    c.classList.remove('pop-in'); void c.offsetWidth; c.classList.add('pop-in');
+    if (n === items.length && state.done.has(id)) { toast('這個階段完成了！'); confetti(40, b); }
+  });
+}
+function wishTotals() {
+  const pending = state.wishes.filter((w) => !w.bought);
+  return { total: pending.reduce((a, w) => a + (w.price || 0), 0), bought: state.wishes.length - pending.length, budget: P.renovation * 10000 };
+}
+function wishHTML(reveal) {
+  const { total, bought, budget } = wishTotals();
+  const ratio = total / budget;
+  const over = total - budget;
+  const list = state.wishes.filter((w) => state.wishFilter === 'all' || w.priority === state.wishFilter);
+  const rooms = ROOMS.map(([k, n]) => [k, n, list.filter((w) => w.room === k).sort((a, b) => a.bought - b.bought)]).filter((r) => r[2].length);
+  return `
+    <section class="card wish-sum ${reveal ? 'reveal' : ''}" style="--i:2">
+      <p class="stat-label">預估總價 / 家具預算</p>
+      <div class="month-row"><span class="big num" id="wishTotal">${fmt(total)}</span><span class="small muted num">/ ${fmt(budget)}</span></div>
+      <div class="bar ${ratio > 1 ? 'warn' : ''}" id="wishBar"><i style="width:${Math.min(100, ratio * 100)}%"></i></div>
+      <p class="small ${over > 0 ? 'neg' : 'muted'}" style="margin-top:10px">${over > 0 ? `超出家具預算 <b class="num">${fmt(over)}</b> 元` : `還有 <span class="num">${fmt(-over)}</span> 元預算`}・已買到 <span class="num">${bought}</span> 件</p>
+    </section>
+    <div class="chips ${reveal ? 'reveal' : ''}" style="--i:3">${[['all', '全部'], ['must', '必要'], ['want', '想要'], ['dream', '夢想']].map(([k, n]) =>
+      `<button class="fchip ${state.wishFilter === k ? 'on' : ''}" data-f="${k}">${n}</button>`).join('')}</div>
+    ${rooms.length ? rooms.map(([k, n, items], ri) => `
+      <div class="room ${reveal ? 'reveal' : ''}" style="--i:${ri + 4}">
+        <h3>${n}<span class="num">${items.length} 件・${fmt(items.filter((w) => !w.bought).reduce((a, w) => a + (w.price || 0), 0))}</span></h3>
+        <div class="card" style="padding:4px 16px" data-room="${k}">${items.map(wishRow).join('')}</div>
+      </div>`).join('')
+    : `<div class="card empty ${reveal ? 'reveal' : ''}" style="--i:4;margin-top:12px"><div class="ph">＋</div>想像一下未來的家，先放進第一樣東西吧</div>`}`;
+}
+function wishRow(w) {
+  return `<div class="wish ${w.bought ? 'done' : ''}" data-wish="${w.id}">
+    <button class="check" aria-label="已買到">${ICON.check}</button>
+    <button class="wish-body"><span class="check-text">${w.name}</span><span class="tag ${w.priority}">${PRIO[w.priority]}</span></button>
+    <span class="wish-price num ${w.bought ? 'muted' : ''}">${w.price ? fmt(w.price) : '—'}</span></div>`;
+}
+function bindWish() {
+  $$('#listBody .fchip').forEach((b) => b.onclick = () => { state.wishFilter = b.dataset.f; renderListBody(true); });
+  $$('#listBody .wish').forEach((row) => {
+    const w = state.wishes.find((x) => x.id === +row.dataset.wish);
+    $('.wish-body', row).onclick = () => openWish(w);
+    $('.check', row).onclick = async () => {
+      const prev = wishTotals().total;
+      w.bought = !w.bought;
+      row.classList.toggle('done', w.bought);
+      row.classList.remove('check-pop'); void row.offsetWidth; row.classList.add('check-pop');
+      if (w.bought) { confetti(26, $('.check', row)); toast(`買到「${w.name}」了！`); }
+      await wait(520);
+      flipRoom(row.parentElement, () => renderListBody(false));
+      const now = wishTotals().total;
+      tween(700, easeOutExpo, (t) => { const n = $('#wishTotal'); if (n) n.textContent = fmt(prev + (now - prev) * t); });
+    };
+  });
+}
+// FLIP：記住每列位置 → 重新排序 → 從舊位置滑到新位置
+function flipRoom(container, rerender) {
+  const before = new Map($$('[data-wish]', $('#listBody')).map((n) => [n.dataset.wish, n.getBoundingClientRect().top]));
+  rerender();
+  if (reduceMotion()) return;
+  $$('[data-wish]', $('#listBody')).forEach((n) => {
+    const old = before.get(n.dataset.wish); if (old == null) return;
+    const dy = old - n.getBoundingClientRect().top;
+    if (dy) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 600, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+  });
+}
+
+/* ---------- 更多 ---------- */
+function renderMore() {
+  const items = ['計畫設定', '看屋筆記', '房貸試算', '每月目標表', '匯出資料', '使用說明'];
+  $('#page-more').innerHTML = `
+    <header class="page-head reveal" style="--i:0"><div><p class="eyebrow">設定與工具</p><h1>更多</h1></div></header>
+    <div class="stack">
+    <section class="card appearance reveal" style="--i:1">
+      <h2>外觀</h2>
+      <p class="small muted" style="margin-bottom:12px">淺色或深色畫面，選過會記住</p>
+      <div class="seg" id="themeSeg" data-value="${themeMode}"><span class="thumb"></span>
+        <button data-v="auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>跟隨系統</button>
+        <button data-v="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>淺色</button>
+        <button data-v="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>深色</button>
+      </div>
+    </section>
+    <section class="card reveal" style="--i:2;padding:4px 16px">${items.map((n) => `<button class="menu-item" data-soon>${n}<span class="muted">${ICON.chev}</span></button>`).join('')}</section>
+    </div>
+    <p class="v0-note">v0 原型：外觀切換可以用；其他頁面會在正式版製作</p>`;
+  bindSeg($('#themeSeg'), (v) => setTheme(v));
+  $$('#page-more [data-soon]').forEach((b) => b.onclick = () => toast('v0 原型：正式版製作'));
+}
+
+/* ---------- 分頁切換（左右滑動） ---------- */
+const ORDER = ['home', 'records', 'list', 'more'];
+const RENDER = { home: renderHome, records: renderRecords, list: renderList, more: renderMore };
+function goTab(tab) {
+  if (tab === state.tab) return;
+  const dir = ORDER.indexOf(tab) > ORDER.indexOf(state.tab) ? 1 : -1;
+  const out = $(`#page-${state.tab}`), inn = $(`#page-${tab}`);
+  state.tab = tab;
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
+  RENDER[tab]();
+  inn.hidden = false; inn.scrollTop = 0;
+  if (reduceMotion()) { out.hidden = true; return; }
+  out.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-dir * 30}%)`, opacity: 0 }], { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' })
+    .onfinish = () => { out.hidden = true; };
+  inn.animate([{ transform: `translateX(${dir * 40}%)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)' });
+}
+$$('.tab').forEach((t) => t.onclick = () => goTab(t.dataset.tab));
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) goTab(g.dataset.goto); });
+
+/* ---------- 分段切換元件 ---------- */
+function bindSeg(seg, onChange) {
+  const thumb = $('.thumb', seg);
+  const place = () => {
+    const on = $(`button[data-v="${seg.dataset.value}"]`, seg) || $('button', seg);
+    $$('button', seg).forEach((b) => b.classList.toggle('on', b === on));
+    thumb.style.left = on.offsetLeft + 'px'; thumb.style.width = on.offsetWidth + 'px';
+  };
+  requestAnimationFrame(place);
+  $$('button', seg).forEach((b) => b.onclick = () => { if (seg.dataset.value === b.dataset.v) return; seg.dataset.value = b.dataset.v; place(); onChange && onChange(b.dataset.v); });
+  seg._place = place;
+}
+
+/* ---------- 面板 ---------- */
+let openSheetEl = null;
+function openSheet(el) {
+  openSheetEl = el; el.classList.remove('closing');
+  $('#backdrop').classList.add('show'); el.classList.add('show');
+  if (el.id === 'txSheet') $('#fab').classList.add('open');
+  requestAnimationFrame(() => $$('.seg', el).forEach((s) => s._place && s._place()));
+}
+function closeSheet() {
+  if (!openSheetEl) return;
+  openSheetEl.classList.add('closing'); openSheetEl.classList.remove('show');
+  $('#backdrop').classList.remove('show'); $('#fab').classList.remove('open');
+  document.activeElement?.blur();
+  openSheetEl = null;
+}
+$('#backdrop').onclick = closeSheet;
+
+/* 記一筆 */
+const amountInput = $('#amount');
+const parseAmt = (s) => +String(s).replace(/[^\d]/g, '') || 0;
+amountInput.addEventListener('input', () => { const v = parseAmt(amountInput.value); amountInput.value = v ? fmt(v) : ''; updateEtfHint(); });
+bindSeg($('#typeSeg'), (v) => {
+  $('#accountField').hidden = v === 'etf_adjust';
+  $('#amountLabel').textContent = v === 'etf_adjust' ? '目前 ETF 市值' : '金額';
+  updateEtfHint(); buildQuick();
+});
+bindSeg($('#accountSeg'));
+function updateEtfHint() {
+  const h = $('#etfHint');
+  if ($('#typeSeg').dataset.value !== 'etf_adjust') { h.hidden = true; return; }
+  const v = parseAmt(amountInput.value); const { etf } = totals();
+  h.hidden = false;
+  h.innerHTML = v ? `目前記錄的 ETF 是 <span class="num">${fmt(etf)}</span>，會存成一筆 <b class="num">${v - etf >= 0 ? '+' : '−'}${fmt(Math.abs(v - etf))}</b> 的調整` : `目前記錄的 ETF 是 <span class="num">${fmt(etf)}</span>`;
+}
+function buildQuick() {
+  const q = $('#quick'); const type = $('#typeSeg').dataset.value;
+  if (type === 'etf_adjust' || state.scene === 'before') { q.innerHTML = ''; return; }
+  const i = curIndex(); const r = S.rows[i - 1];
+  const left = Math.max(0, monthGoal(i) - monthSaved(state.today.y, state.today.m));
+  const btns = [];
+  if (left) btns.push([`本月剩下 ${fmt(left)}`, () => left]);
+  if (r && r.bonus) btns.push([`本月年終 ${fmt(r.bonus)}`, () => r.bonus]);
+  btns.push(['+1,000', (v) => v + 1000], ['+5,000', (v) => v + 5000]);
+  q.innerHTML = btns.map(([t], k) => `<button class="qbtn num" data-k="${k}">${t}</button>`).join('');
+  $$('.qbtn', q).forEach((b) => b.onclick = () => { amountInput.value = fmt(btns[b.dataset.k][1](parseAmt(amountInput.value))); });
+}
+$('#fab').onclick = () => {
+  if (openSheetEl) return closeSheet();
+  amountInput.value = ''; $('#txNote').value = ''; $('#txDate').value = todayStr();
+  $('#typeSeg').dataset.value = 'deposit'; $('#accountSeg').dataset.value = 'cash';
+  $('#accountField').hidden = false; $('#amountLabel').textContent = '金額'; $('#etfHint').hidden = true;
+  buildQuick(); openSheet($('#txSheet'));
+  setTimeout(() => amountInput.focus({ preventScroll: true }), 350);
+};
+$('#saveTx').onclick = async () => {
+  const type = $('#typeSeg').dataset.value;
+  let amount = parseAmt(amountInput.value);
+  if (!amount) { const b = $('#amountBox'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
+  const before = totals();
+  const prevMonth = monthSaved(state.today.y, state.today.m);
+  const account = type === 'etf_adjust' ? 'etf' : $('#accountSeg').dataset.value;
+  if (type === 'etf_adjust') amount = amount - before.etf;
+  const flyRect = $('#amountBox').getBoundingClientRect();
+  state.tx.push({ id: state.nextId++, date: $('#txDate').value || todayStr(), type, account, amount, note: $('#txNote').value.trim() });
+  closeSheet();
+
+  if (state.tab !== 'home') { toast('已記下一筆'); RENDER[state.tab]({ noReveal: true }); return; }
+  const v = type === 'withdraw' ? -amount : amount;
+  await flyToRing(flyRect, `${v >= 0 ? '+' : '−'}${fmt(Math.abs(v))}`);
+  const after = totals();
+  renderHome({ noReveal: true, from: before.total / NEED, fromTotal: before.total });
+  const ring = $('#ringWrap'); ring.classList.add('absorb');
+  toast(v >= 0 ? '存進去了！' : '已記下提領');
+  // 本月目標第一次達成
+  const goal = monthGoal(curIndex());
+  if (state.scene !== 'before' && prevMonth < goal && monthSaved(state.today.y, state.today.m) >= goal) {
+    const card = $('#monthCard'); card.classList.add('glow'); $('#cheer')?.classList.add('pop-in');
+  }
+  checkMilestone(before.total / NEED, after.total / NEED);
+};
+// 金額從面板飛向圓環
+async function flyToRing(fromRect, text) {
+  if (reduceMotion()) return;
+  const sr = screen.getBoundingClientRect();
+  const ring = $('#ringWrap').getBoundingClientRect();
+  const chip = document.createElement('div'); chip.className = 'fly num'; chip.textContent = text;
+  screen.appendChild(chip);
+  const x0 = fromRect.left - sr.left + 10, y0 = fromRect.top - sr.top;
+  const x1 = ring.left - sr.left + ring.width / 2 - chip.offsetWidth / 2, y1 = ring.top - sr.top + ring.height / 2 - chip.offsetHeight / 2;
+  chip.style.left = 0; chip.style.top = 0;
+  const midX = (x0 + x1) / 2 + 60, midY = Math.min(y0, y1) - 40;
+  await chip.animate([
+    { transform: `translate(${x0}px, ${y0}px) scale(1)`, opacity: 1 },
+    { transform: `translate(${midX}px, ${midY}px) scale(1.15)`, opacity: 1, offset: .45 },
+    { transform: `translate(${x1}px, ${y1}px) scale(.35)`, opacity: .2 },
+  ], { duration: 850, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).finished;
+  chip.remove();
+}
+function checkMilestone(a, b) {
+  for (const m of [0.1, 0.25, 0.5, 0.75, 1]) {
+    if (a < m && b >= m && !state.celebrated.has(m)) {
+      state.celebrated.add(m);
+      if (m === 1) return finalCelebrate(totals().total);
+      setTimeout(() => { confetti(90); toast(`達成 ${m * 100}%！離家又近一步`); }, 500);
+    }
+  }
+}
+function finalCelebrate(total) {
+  $('#celebrateAmt').textContent = fmt(total);
+  $('#celebrate').classList.add('show'); confetti(160);
+}
+$('#celebrateClose').onclick = () => $('#celebrate').classList.remove('show');
+
+/* 願望清單面板 */
+$('#wRoom').innerHTML = ROOMS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+bindSeg($('#prioSeg'));
+$('#wPrice').addEventListener('input', (e) => { const v = parseAmt(e.target.value); e.target.value = v ? fmt(v) : ''; });
+function openWish(w) {
+  state.editingWish = w;
+  $('#wishSheetTitle').textContent = w ? '編輯' : '新增想放的東西';
+  $('#wName').value = w?.name || ''; $('#wRoom').value = w?.room || 'living';
+  $('#wPrice').value = w?.price ? fmt(w.price) : ''; $('#wUrl').value = w?.url || ''; $('#wNote').value = w?.note || '';
+  $('#prioSeg').dataset.value = w?.priority || 'want';
+  $('#delWish').hidden = !w;
+  openSheet($('#wishSheet'));
+}
+$('#saveWish').onclick = () => {
+  const name = $('#wName').value.trim();
+  if (!name) { const n = $('#wName'); n.parentElement.classList.remove('shake'); void n.offsetWidth; n.parentElement.classList.add('shake'); n.focus(); return; }
+  const data = { name, room: $('#wRoom').value, price: parseAmt($('#wPrice').value) || null, priority: $('#prioSeg').dataset.value, url: $('#wUrl').value.trim(), note: $('#wNote').value.trim() };
+  let id;
+  if (state.editingWish) { Object.assign(state.editingWish, data); id = state.editingWish.id; }
+  else { id = state.nextId++; state.wishes.push({ id, bought: false, ...data }); }
+  closeSheet(); state.wishFilter = 'all';
+  renderListBody(false);
+  const row = $(`[data-wish="${id}"]`);
+  if (row && !reduceMotion()) {
+    row.animate([{ opacity: 0, transform: 'scale(.85)', background: 'var(--primary-soft)' }, { opacity: 1, transform: 'scale(1)', background: 'transparent' }], { duration: 700, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+    $('#page-list').scrollTo({ top: row.offsetTop - 200, behavior: 'smooth' });
+  }
+  toast(state.editingWish ? '已更新' : `「${name}」放進願望清單了`);
+};
+$('#delWish').onclick = () => {
+  const w = state.editingWish; if (!w) return;
+  if (!confirm(`確定刪除「${w.name}」？`)) return;
+  state.wishes = state.wishes.filter((x) => x !== w);
+  closeSheet(); renderListBody(false); toast('已刪除');
+};
+
+/* ---------- 提示 ---------- */
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ---------- 小房子彩帶 ---------- */
+const cv = $('#confetti'), ctx = cv.getContext('2d');
+let parts = [], raf = null;
+let CONF_COLORS = [];
+function confetti(n = 80, originEl) {
+  if (reduceMotion()) return;
+  // 彩帶顏色跟著目前配色
+  const cs = getComputedStyle(document.documentElement);
+  CONF_COLORS = ['primary', 'amber', 'pos', 'ring-a', 'accent-ink'].map((k) => cs.getPropertyValue('--' + k).trim());
+  const sr = screen.getBoundingClientRect();
+  cv.width = sr.width * devicePixelRatio; cv.height = sr.height * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  let ox = sr.width / 2, oy = sr.height * 0.32;
+  if (originEl) { const r = originEl.getBoundingClientRect(); ox = r.left - sr.left + r.width / 2; oy = r.top - sr.top + r.height / 2; }
+  for (let k = 0; k < n; k++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.3;
+    const sp = 5 + Math.random() * (originEl ? 5 : 9);
+    parts.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, s: 5 + Math.random() * 6, rot: Math.random() * 6, vr: (Math.random() - .5) * .3, c: CONF_COLORS[k % CONF_COLORS.length], life: 0, house: Math.random() < .6 });
+  }
+  if (!raf) raf = requestAnimationFrame(drawConfetti);
+}
+function drawConfetti() {
+  const w = cv.width / devicePixelRatio, h = cv.height / devicePixelRatio;
+  ctx.clearRect(0, 0, w, h);
+  parts = parts.filter((p) => p.y < h + 40 && p.life < 220);
+  for (const p of parts) {
+    p.life++; p.vy += 0.22; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, 1 - p.life / 220);
+    if (p.house) { // 屋頂三角形＋屋身
+      const s = p.s; ctx.beginPath(); ctx.moveTo(-s, -s * .1); ctx.lineTo(0, -s); ctx.lineTo(s, -s * .1); ctx.closePath(); ctx.fill();
+      ctx.fillRect(-s * .7, -s * .15, s * 1.4, s * 1.05);
+    } else ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+    ctx.restore();
+  }
+  raf = parts.length ? requestAnimationFrame(drawConfetti) : (ctx.clearRect(0, 0, w, h), null);
+}
+
+/* ---------- Tweaks ---------- */
+$('#tweaksToggle').onclick = () => { $('#tweaks').hidden = !$('#tweaks').hidden; };
+/* ---------- 配色：北歐 A 鼠尾草＋原木＋米白 ---------- */
+const PALETTE = {
+  light: { primary: '#6B8B77', 'primary-soft': '#E3EAE1', 'primary-ink': '#4A6655', bg: '#F1EBE0', card: '#FBF8F2', ink: '#2E3230', muted: '#858882', line: '#E2D9CA',
+    pos: '#4F8C6C', 'pos-soft': '#E0EBDF', neg: '#B05A52', 'neg-soft': '#F3E3DD', amber: '#C9A47E', 'accent-soft': '#EFE4D3', 'accent-ink': '#8A6A47',
+    'ring-a': '#C3D4C3', 'ring-b': '#6B8B77', glow: 'rgb(107 139 119 / .35)', stage: '#D9D2C5', 'card-border': 'transparent',
+    'shadow-1': '0 1px 2px rgb(60 50 35 / .05), 0 6px 18px rgb(60 50 35 / .06)', 'shadow-2': '0 8px 22px rgb(60 70 55 / .22)', 'shadow-3': '0 -10px 40px rgb(60 50 35 / .14)' },
+  // 深色：底色偏暖的深灰，文字用米白
+  dark: { primary: '#94B39F', 'primary-soft': '#2F3A33', 'primary-ink': '#B5CDBC', bg: '#1E1D1A', card: '#292825', ink: '#EFE9DE', muted: '#A19D94', line: '#3A3833',
+    pos: '#86BC9A', 'pos-soft': '#26352B', neg: '#D88C84', 'neg-soft': '#3A2A28', amber: '#C9A47E', 'accent-soft': '#3A3229', 'accent-ink': '#DCC2A0',
+    'ring-a': '#56705F', 'ring-b': '#A9C6B2', glow: 'rgb(148 179 159 / .3)', stage: '#131210', 'card-border': '#3A3833',
+    'shadow-1': 'none', 'shadow-2': '0 8px 24px rgb(0 0 0 / .45)', 'shadow-3': '0 -10px 40px rgb(0 0 0 / .5)' },
+};
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+// 外觀設定：auto（跟隨系統）/ light / dark，記在 localStorage
+let themeMode = localStorage.getItem('theme') || 'auto';
+function applyPalette() {
+  const dark = themeMode === 'dark' || (themeMode === 'auto' && darkMQ.matches);
+  const root = document.documentElement;
+  for (const [k, v] of Object.entries(PALETTE[dark ? 'dark' : 'light'])) root.style.setProperty('--' + k, v);
+  root.style.colorScheme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PALETTE[dark ? 'dark' : 'light'].bg);
+}
+function setTheme(mode) {
+  themeMode = mode; localStorage.setItem('theme', mode);
+  // 切換時整個畫面柔和地換色
+  if (!reduceMotion()) {
+    screen.classList.add('theme-fade');
+    setTimeout(() => screen.classList.remove('theme-fade'), 600);
+  }
+  applyPalette();
+}
+darkMQ.addEventListener('change', applyPalette);
+applyPalette();
+
+renderHome();
+</script>
+</body>
+</html>

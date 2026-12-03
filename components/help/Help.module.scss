@@ -1,0 +1,37 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-3;
+}
+
+.title {
+  margin-bottom: $space-2;
+  font-size: $fs-card-title;
+  font-weight: 700;
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+
+  li::marker {
+    color: var(--primary);
+  }
+}
+
+.cta {
+  @include press(0.96);
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: $radius-control;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-weight: 700;
+  text-decoration: none;
+}

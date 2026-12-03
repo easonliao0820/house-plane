@@ -1,0 +1,39 @@
+@use 'tokens' as *;
+
+// 卡片
+@mixin card {
+  background: var(--card);
+  border-radius: $radius-card;
+  padding: 18px;
+  box-shadow: var(--shadow-1);
+  border: 1px solid var(--card-border);
+}
+
+// 數字字型：等寬數字，金額跳動時不會左右晃
+@mixin num {
+  font-family: var(--font-num), var(--font-zh);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+// 進場：淡入上移，$i 為第幾個（依序延遲）
+// keyframes 一起輸出，CSS Modules 才會把動畫名稱對應到同一個檔案
+@mixin reveal($i: 0) {
+  animation: reveal 700ms $ease-out both;
+  animation-delay: $i * $stagger;
+
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
+    }
+  }
+}
+
+// 按下時縮小回彈
+@mixin press($scale: 0.94) {
+  transition: transform $dur-fast $ease-spring;
+  &:active {
+    transform: scale($scale);
+  }
+}

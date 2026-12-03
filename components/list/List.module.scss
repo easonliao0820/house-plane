@@ -1,0 +1,415 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-3;
+}
+
+.tabs {
+  margin-bottom: $space-4;
+  @include reveal(1);
+}
+
+.num {
+  @include num;
+}
+
+.neg {
+  color: var(--neg);
+}
+
+.popIn {
+  animation: popIn 500ms $ease-spring both;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* ===== 待辦 ===== */
+.phase {
+  padding: 0;
+  overflow: hidden;
+}
+
+.phaseHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  padding: 16px 18px;
+  text-align: left;
+
+  h2 {
+    flex: 1;
+    font-size: $fs-card-title;
+    font-weight: 700;
+  }
+}
+
+.nowTag {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.count {
+  @include num;
+  font-size: $fs-caption;
+  color: var(--muted);
+  animation: popIn 500ms $ease-spring;
+}
+
+.countDone {
+  color: var(--pos);
+  font-weight: 700;
+}
+
+.caret {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  transition: transform 450ms $ease-spring;
+
+  .open & {
+    transform: rotate(180deg);
+  }
+}
+
+// 展開／收合：用 grid 的 0fr → 1fr 做高度動畫
+.phaseBody {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 500ms $ease-out;
+
+  > div {
+    overflow: hidden;
+    padding: 0 18px;
+  }
+
+  .open & {
+    grid-template-rows: 1fr;
+
+    > div {
+      padding-bottom: 8px;
+    }
+  }
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  color: #fff;
+  transition:
+    background-color 300ms,
+    border-color 300ms;
+
+  svg {
+    width: 14px;
+    height: 14px;
+    opacity: 0;
+    transform: scale(0.3);
+    transition:
+      transform 500ms $ease-spring,
+      opacity 200ms;
+  }
+}
+
+.checkText {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  transition: color 300ms;
+
+  // 劃線：從左到右畫過去
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 0;
+    height: 1.5px;
+    background: var(--muted);
+    transition: width 450ms $ease-out;
+  }
+}
+
+.done {
+  .check {
+    background: var(--pos);
+    border-color: var(--pos);
+
+    svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .checkText {
+    color: var(--muted);
+
+    &::after {
+      width: 100%;
+    }
+  }
+}
+
+.pop .check {
+  animation: checkPop 600ms $ease-spring;
+}
+
+@keyframes checkPop {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+/* ===== 願望清單 ===== */
+.sumRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 10px 0;
+}
+
+.big {
+  @include num;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+  }
+}
+
+.barOver i {
+  background: var(--neg);
+}
+
+.sumNote {
+  margin-top: 10px;
+  font-size: $fs-caption;
+  color: var(--muted);
+
+  b {
+    @include num;
+    color: var(--ink);
+  }
+
+  &.neg,
+  &.neg b {
+    color: var(--neg);
+  }
+}
+
+.chips {
+  display: flex;
+  gap: $space-2;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  button {
+    @include press(0.92);
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background-color 300ms,
+      color 300ms,
+      transform 400ms $ease-spring;
+  }
+
+  .chipOn {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--bg);
+  }
+}
+
+.room {
+  margin-top: $space-2;
+}
+
+.roomHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 4px $space-2;
+  font-size: 15px;
+  font-weight: 700;
+
+  span {
+    @include num;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+}
+
+.roomCard {
+  padding: 2px 16px;
+}
+
+.wish {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  // 願望清單的勾勾：外圈是 44px 的按鈕，裡面畫 26px 的圓
+  .check {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    margin: 0 -9px;
+    border: 0;
+    background: none !important;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 9px;
+      border-radius: 50%;
+      border: 2px solid var(--line);
+      transition:
+        background-color 300ms,
+        border-color 300ms;
+    }
+
+    svg {
+      position: relative;
+    }
+  }
+
+  &.done .check::before {
+    background: var(--pos);
+    border-color: var(--pos);
+  }
+
+  &.pop .check::before {
+    animation: checkPop 600ms $ease-spring;
+  }
+}
+
+.wishBody {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: $tap-min;
+  text-align: left;
+
+  .checkText {
+    // 只佔文字寬度，劃線才不會畫到標籤；標籤用 margin-left: auto 推到右邊
+    flex: 0 1 auto;
+    margin-right: auto;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &::after {
+      // 文字被省略號截斷時，劃線還是畫滿
+      max-width: 100%;
+    }
+  }
+}
+
+.tag {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.must {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.want {
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+
+.dream {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.price {
+  @include num;
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+
+  .done & {
+    color: var(--muted);
+  }
+}
+
+.openLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  color: var(--primary-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}

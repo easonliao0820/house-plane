@@ -1,0 +1,97 @@
+// 設計變數（CLAUDE.md 3.1）：北歐 A 鼠尾草＋原木＋米白
+// 顏色輸出成 CSS custom properties，才能在執行時切換淺色／深色；
+// 尺寸、圓角、動畫等不會變的值用 SCSS 變數。
+@use 'sass:map';
+
+/* ===== 顏色 ===== */
+$light: (
+  primary: #6b8b77,
+  primary-soft: #e3eae1,
+  primary-ink: #4a6655,
+  bg: #f1ebe0,
+  card: #fbf8f2,
+  ink: #2e3230,
+  muted: #858882,
+  line: #e2d9ca,
+  pos: #4f8c6c,
+  pos-soft: #e0ebdf,
+  neg: #b05a52,
+  neg-soft: #f3e3dd,
+  wood: #c9a47e,
+  accent-soft: #efe4d3,
+  accent-ink: #8a6a47,
+  ring-a: #c3d4c3,
+  ring-b: #6b8b77,
+  glow: rgb(107 139 119 / 0.35),
+  card-border: transparent,
+  shadow-1: (0 1px 2px rgb(60 50 35 / 0.05), 0 6px 18px rgb(60 50 35 / 0.06)),
+  shadow-2: 0 8px 22px rgb(60 70 55 / 0.22),
+  shadow-3: 0 -10px 40px rgb(60 50 35 / 0.14),
+);
+
+$dark: (
+  primary: #94b39f,
+  primary-soft: #2f3a33,
+  primary-ink: #b5cdbc,
+  bg: #1e1d1a,
+  card: #292825,
+  ink: #efe9de,
+  muted: #a19d94,
+  line: #3a3833,
+  pos: #86bc9a,
+  pos-soft: #26352b,
+  neg: #d88c84,
+  neg-soft: #3a2a28,
+  wood: #c9a47e,
+  accent-soft: #3a3229,
+  accent-ink: #dcc2a0,
+  ring-a: #56705f,
+  ring-b: #a9c6b2,
+  glow: rgb(148 179 159 / 0.3),
+  card-border: #3a3833,
+  shadow-1: none,
+  shadow-2: 0 8px 24px rgb(0 0 0 / 0.45),
+  shadow-3: 0 -10px 40px rgb(0 0 0 / 0.5),
+);
+
+// 把顏色表輸出成 --xxx 變數
+@mixin color-vars($palette, $scheme) {
+  @each $name, $value in $palette {
+    --#{$name}: #{$value};
+  }
+  color-scheme: $scheme;
+}
+
+/* ===== 間距（4px 為單位） ===== */
+$space-1: 4px;
+$space-2: 8px;
+$space-3: 12px;
+$space-4: 16px;
+$space-5: 20px; // 頁面左右留白
+$space-6: 24px;
+$space-8: 32px;
+
+/* ===== 圓角 ===== */
+$radius-card: 20px;
+$radius-control: 14px;
+$radius-sheet: 28px;
+
+/* ===== 尺寸 ===== */
+$tap-min: 44px; // 按鈕最小高度
+$tabbar-height: 84px;
+$design-width: 390px;
+
+/* ===== 字級 ===== */
+$fs-hero: clamp(40px, 12vw, 48px); // 首頁總額
+$fs-title: 28px;
+$fs-card-title: 17px;
+$fs-body: 15px;
+$fs-caption: 13px;
+
+/* ===== 動畫（3.2） ===== */
+$ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+$ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+$dur-fast: 400ms;
+$dur-base: 600ms;
+$dur-slow: 900ms;
+$stagger: 50ms;

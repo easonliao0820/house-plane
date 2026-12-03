@@ -1,0 +1,124 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-3;
+}
+
+.hero {
+  display: grid;
+  gap: 6px;
+}
+
+.big {
+  @include num;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+
+  small {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+}
+
+.grace {
+  font-size: 13px;
+  color: var(--muted);
+
+  b {
+    @include num;
+    color: var(--ink);
+  }
+}
+
+.ratio {
+  display: grid;
+  gap: 8px;
+  margin-top: $space-3;
+  padding-top: $space-4;
+  border-top: 1px solid var(--line);
+}
+
+.ratioHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+
+  b {
+    @include num;
+    font-size: 22px;
+    font-weight: 800;
+  }
+}
+
+.meter {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: currentColor;
+  }
+
+  // 三分之一、一半的刻度線
+  span {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--card);
+  }
+}
+
+.levelText {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ok {
+  color: var(--pos);
+}
+
+.tight {
+  color: var(--accent-ink);
+}
+
+.heavy {
+  color: var(--neg);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $space-4 $space-3;
+
+  div {
+    display: grid;
+    gap: 2px;
+  }
+
+  small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  b {
+    @include num;
+    font-size: 18px;
+    font-weight: 800;
+  }
+}
+
+.note {
+  margin-top: $space-2;
+}

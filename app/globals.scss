@@ -1,0 +1,87 @@
+@use '../styles/tokens' as *;
+
+/* ===== 淺色／深色 =====
+   html 沒有 data-theme（或 = auto）→ 跟隨系統
+   data-theme="light" / "dark" → 使用者在「更多 → 外觀」手動選的 */
+:root {
+  @include color-vars($light, light);
+  --font-zh: 'PingFang TC', 'Noto Sans TC', sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    @include color-vars($dark, dark);
+  }
+}
+
+:root[data-theme='dark'] {
+  @include color-vars($dark, dark);
+}
+
+/* ===== 基本樣式 ===== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-zh), var(--font-num), sans-serif;
+  font-size: $fs-body;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-wrap: pretty;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* ===== 共用動畫 ===== */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+
+/* 減少動態效果：關掉位移、彈跳，只保留極短的淡入淡出 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 切換淺色／深色時柔和換色 */
+.theme-fade,
+.theme-fade * {
+  transition:
+    background-color 0.5s ease,
+    color 0.5s ease,
+    border-color 0.5s ease,
+    box-shadow 0.5s ease !important;
+}

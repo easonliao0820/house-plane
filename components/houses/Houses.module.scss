@@ -1,0 +1,195 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-3;
+}
+
+.num {
+  @include num;
+}
+
+.chips {
+  display: flex;
+  gap: $space-2;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  button {
+    @include press(0.92);
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background-color 300ms,
+      color 300ms,
+      transform 400ms $ease-spring;
+  }
+
+  .chipOn {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--bg);
+  }
+}
+
+/* ===== 物件卡片 ===== */
+.house {
+  @include press(0.98);
+  display: grid;
+  gap: $space-3;
+  width: 100%;
+  text-align: left;
+  transition: transform 400ms $ease-spring;
+}
+
+.houseTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $space-3;
+}
+
+.houseName {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+
+  b {
+    font-size: $fs-card-title;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    @include num;
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
+
+// 喜歡程度：5 個小圓點
+.score {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding-top: 6px;
+
+  i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--line);
+
+    &.on {
+      background: var(--wood);
+    }
+  }
+}
+
+.prices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $space-3;
+  padding: 12px 14px;
+  border-radius: $radius-control;
+  background: var(--primary-soft);
+
+  div {
+    display: grid;
+    gap: 2px;
+  }
+
+  small {
+    font-size: 12px;
+    color: var(--primary-ink);
+  }
+
+  b {
+    @include num;
+    font-size: 20px;
+    font-weight: 800;
+  }
+}
+
+.facts {
+  @include num;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.notes {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+
+  p {
+    display: flex;
+    gap: 8px;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+}
+
+.plus,
+.minus {
+  flex: none;
+  padding: 1px 7px;
+  height: fit-content;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.plus {
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+
+.minus {
+  background: var(--neg-soft);
+  color: var(--neg);
+}
+
+/* ===== 表單 ===== */
+.scorePick {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: $space-2;
+
+  button {
+    @include num;
+    @include press(0.88);
+    min-height: $tap-min;
+    border-radius: $radius-control;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    font-weight: 700;
+    transition:
+      background-color 300ms var(--d, 0ms),
+      color 300ms var(--d, 0ms),
+      border-color 300ms var(--d, 0ms),
+      transform 400ms $ease-spring;
+
+    &.on {
+      background: var(--wood);
+      border-color: var(--wood);
+      color: #fff;
+    }
+  }
+}
+
+.area {
+  min-height: 72px;
+  padding: 12px 14px;
+  resize: vertical;
+  line-height: 1.5;
+}

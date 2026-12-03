@@ -1,0 +1,95 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.hint {
+  @include card;
+  position: relative;
+  display: flex;
+  gap: $space-3;
+  padding: 14px 44px 14px 14px;
+  background: var(--primary-soft);
+  box-shadow: none;
+  animation: hintIn 700ms $ease-spring 300ms both;
+}
+
+@keyframes hintIn {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.96);
+  }
+}
+
+.icon {
+  flex: none;
+  border-radius: 11px;
+  animation: iconBob 2400ms $ease-out 1200ms 2;
+}
+
+// 圖示輕輕跳兩下吸引注意
+@keyframes iconBob {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(-6px);
+  }
+  40% {
+    transform: translateY(0);
+  }
+}
+
+.body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+
+  b {
+    font-size: 15px;
+    color: var(--primary-ink);
+  }
+
+  p {
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+}
+
+.share {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  color: var(--primary-ink);
+}
+
+.install {
+  @include press(0.94);
+  justify-self: start;
+  min-height: 40px;
+  margin-top: 4px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: $tap-min;
+  height: $tap-min;
+  color: var(--muted);
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+

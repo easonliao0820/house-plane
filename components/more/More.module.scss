@@ -1,0 +1,93 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-3;
+}
+
+.cardTitle {
+  margin-bottom: 4px;
+  font-size: $fs-card-title;
+  font-weight: 700;
+}
+
+.themeSeg {
+  margin-top: $space-3;
+}
+
+.menu {
+  padding: 2px 16px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  min-height: 62px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+  transition: transform 400ms $ease-spring;
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  span:first-child {
+    display: grid;
+    gap: 2px;
+  }
+
+  b {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
+
+.chev {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+
+.remind {
+  color: var(--neg) !important;
+  font-weight: 600;
+}
+
+.dot {
+  margin-left: auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--neg);
+  animation: dotPulse 1800ms $ease-out infinite;
+}
+
+@keyframes dotPulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--neg) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}

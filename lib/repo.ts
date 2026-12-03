@@ -1,0 +1,371 @@
+// 所有資料的讀寫都集中在這裡（CLAUDE.md 第 8 節）
+// 之後如果要改成雲端同步，只需要換掉這個檔案的實作。
+import {
+  PRIORITIES,
+  ROOMS,
+  getDb,
+  type HouseRow,
+  type SettingsRow,
+  type TaskDoneRow,
+  type TransactionRow,
+  type WishlistItemRow,
+} from './db';
+import { DEFAULT_SETTINGS, calcBalances, type PlanSettings } from './plan';
+
+const now = () => new Date().toISOString();
+const newId = () => crypto.randomUUID();
+
+/** 輸入資料有問題時丟出的錯誤（訊息可以直接顯示給使用者） */
+export class ValidationError extends Error {}
+
+/* ========== 計畫設定 ========== */
+
+/** 取得設定；第一次開啟時沒有設定，就用預設值建立一筆 */
+export async function ensureSettings(): Promise<SettingsRow> {
+  const db = getDb();
+  return db.transaction('rw', db.settings, async () => {
+    const existing = await db.settings.get('main');
+    if (existing) return existing;
+    const row: SettingsRow = { id: 'main', ...DEFAULT_SETTINGS, updatedAt: now() };
+    await db.settings.put(row);
+    return row;
+  });
+}
+
+export async function updateSettings(patch: Partial<PlanSettings>): Promise<SettingsRow> {
+  const current = await ensureSettings();
+  const row: SettingsRow = { ...current, ...patch, id: 'main', updatedAt: now() };
+  await getDb().settings.put(row);
+  return row;
+}
+
+export async function resetSettings(): Promise<SettingsRow> {
+  const row: SettingsRow = { id: 'main', ...DEFAULT_SETTINGS, updatedAt: now() };
+  await getDb().settings.put(row);
+  return row;
+}
+
+/* ========== 紀錄 ========== */
+
+export type TransactionInput = Pick<TransactionRow, 'date' | 'type' | 'account' | 'amount'> & {
+  note?: string;
+};
+
+function checkTransaction(t: TransactionInput): void {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date)) throw new ValidationError('日期格式不對');
+  if (!Number.isInteger(t.amount)) throw new ValidationError('金額要是整數');
+  if (t.type === 'etf_adjust') {
+    if (t.account !== 'etf') throw new ValidationError('ETF 市值調整的帳戶必須是 ETF');
+    if (t.amount === 0) throw new ValidationError('市值沒有變化，不需要調整');
+  } else if (t.type === 'balance_adjust') {
+    if (t.account !== 'cash') throw new ValidationError('校正存款的帳戶必須是現金');
+    if (t.amount === 0) throw new ValidationError('存款沒有變化，不需要校正');
+  } else if (t.amount <= 0) {
+    throw new ValidationError('金額要大於 0');
+  }
+}
+
+export async function addTransaction(input: TransactionInput): Promise<TransactionRow> {
+  checkTransaction(input);
+  const row: TransactionRow = { id: newId(), note: '', ...input, createdAt: now() };
+  row.note = row.note.trim();
+  await getDb().transactions.add(row);
+  return row;
+}
+
+/**
+ * ETF 市值調整：輸入「目前 ETF 市值」，自動算出和帳上 ETF 餘額的差額存成一筆。
+ * 差額為 0 時不新增，回傳 null。
+ */
+export async function addEtfMarketValue(marketValue: number, date: string, note = '') {
+  if (!Number.isInteger(marketValue) || marketValue < 0) throw new ValidationError('市值要是 0 以上的整數');
+  const txs = await getDb().transactions.toArray();
+  const diff = marketValue - calcBalances(txs).etf;
+  if (diff === 0) return null;
+  return addTransaction({ date, type: 'etf_adjust', account: 'etf', amount: diff, note });
+}
+
+/**
+ * 校正存款：輸入「目前實際的現金存款」，自動算出和帳上現金的差額存成一筆。
+ * 差額為 0 時不新增，回傳 null。
+ */
+export async function addCashCorrection(actualCash: number, date: string, note = '') {
+  if (!Number.isInteger(actualCash) || actualCash < 0) throw new ValidationError('存款要是 0 以上的整數');
+  const txs = await getDb().transactions.toArray();
+  const diff = actualCash - calcBalances(txs).cash;
+  if (diff === 0) return null;
+  return addTransaction({ date, type: 'balance_adjust', account: 'cash', amount: diff, note });
+}
+
+/* ========== 第一次開啟的引導 ========== */
+
+export async function isOnboarded(): Promise<boolean> {
+  return Boolean(await getDb().meta.get('onboarded'));
+}
+
+/** 完成引導：記下目前的現金存款與 ETF 市值（0 就不記） */
+export async function completeOnboarding(cash: number, etf: number, date: string): Promise<void> {
+  if (cash > 0) await addCashCorrection(cash, date, '目前存款');
+  if (etf > 0) await addEtfMarketValue(etf, date, '目前 ETF 市值');
+  await getDb().meta.put({ key: 'onboarded', value: now() });
+}
+
+export async function updateTransaction(id: string, patch: Partial<TransactionInput>) {
+  const db = getDb();
+  const current = await db.transactions.get(id);
+  if (!current) throw new ValidationError('找不到這筆紀錄');
+  const next = { ...current, ...patch };
+  checkTransaction(next);
+  next.note = next.note.trim();
+  await db.transactions.put(next);
+  return next;
+}
+
+export async function deleteTransaction(id: string): Promise<void> {
+  await getDb().transactions.delete(id);
+}
+
+/* ========== 待辦 ========== */
+
+export async function setTaskDone(taskId: string, done: boolean): Promise<void> {
+  const db = getDb();
+  if (done) await db.taskDone.put({ taskId, doneAt: now() });
+  else await db.taskDone.delete(taskId);
+}
+
+/* ========== 願望清單 ========== */
+
+export type WishInput = Pick<WishlistItemRow, 'name' | 'room' | 'priority'> &
+  Partial<Pick<WishlistItemRow, 'price' | 'url' | 'note'>>;
+
+function checkWish(w: WishInput): void {
+  if (!w.name.trim()) throw new ValidationError('請輸入名稱');
+  if (!ROOMS.includes(w.room)) throw new ValidationError('房間不對');
+  if (!PRIORITIES.includes(w.priority)) throw new ValidationError('優先度不對');
+  if (w.price != null && (!Number.isInteger(w.price) || w.price < 0)) throw new ValidationError('價格要是 0 以上的整數');
+}
+
+export async function addWish(input: WishInput): Promise<WishlistItemRow> {
+  checkWish(input);
+  const row: WishlistItemRow = {
+    id: newId(),
+    name: input.name.trim(),
+    room: input.room,
+    priority: input.priority,
+    price: input.price ?? null,
+    url: input.url?.trim() ?? '',
+    note: input.note?.trim() ?? '',
+    bought: false,
+    boughtAt: null,
+    createdAt: now(),
+  };
+  await getDb().wishlistItems.add(row);
+  return row;
+}
+
+export async function updateWish(id: string, patch: Partial<WishInput>) {
+  const db = getDb();
+  const current = await db.wishlistItems.get(id);
+  if (!current) throw new ValidationError('找不到這個項目');
+  const next = { ...current, ...patch };
+  checkWish(next);
+  next.name = next.name.trim();
+  await db.wishlistItems.put(next);
+  return next;
+}
+
+export async function setWishBought(id: string, bought: boolean): Promise<void> {
+  await getDb().wishlistItems.update(id, { bought, boughtAt: bought ? now() : null });
+}
+
+export async function deleteWish(id: string): Promise<void> {
+  await getDb().wishlistItems.delete(id);
+}
+
+/* ========== 看屋筆記 ========== */
+
+export type HouseInput = Omit<HouseRow, 'id' | 'createdAt'>;
+
+function checkHouse(h: HouseInput): void {
+  if (!h.name.trim()) throw new ValidationError('請輸入名稱或地址');
+  if (h.score != null && (h.score < 1 || h.score > 5)) throw new ValidationError('喜歡程度是 1 到 5');
+}
+
+export async function addHouse(input: HouseInput): Promise<HouseRow> {
+  checkHouse(input);
+  const row: HouseRow = { ...input, name: input.name.trim(), id: newId(), createdAt: now() };
+  await getDb().houses.add(row);
+  return row;
+}
+
+export async function updateHouse(id: string, patch: Partial<HouseInput>) {
+  const db = getDb();
+  const current = await db.houses.get(id);
+  if (!current) throw new ValidationError('找不到這間房子');
+  const next = { ...current, ...patch };
+  checkHouse(next);
+  await db.houses.put(next);
+  return next;
+}
+
+export async function deleteHouse(id: string): Promise<void> {
+  await getDb().houses.delete(id);
+}
+
+/* ========== 匯出／匯入（4.5） ========== */
+
+export const BACKUP_APP = 'first-home-savings';
+// 備份檔格式沒變（只多了 balance_adjust 類型），舊備份檔可以直接匯入
+export const BACKUP_VERSION = 1;
+
+export interface BackupData {
+  settings: SettingsRow | null;
+  transactions: TransactionRow[];
+  taskDone: TaskDoneRow[];
+  houses: HouseRow[];
+  wishlistItems: WishlistItemRow[];
+}
+
+export interface BackupFile {
+  app: typeof BACKUP_APP;
+  version: number;
+  exportedAt: string;
+  data: BackupData;
+}
+
+/** 匯出全部資料，並記下這次備份時間 */
+export async function exportAll(): Promise<BackupFile> {
+  const db = getDb();
+  const file = await db.transaction('r', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems], async () => ({
+    app: BACKUP_APP,
+    version: BACKUP_VERSION,
+    exportedAt: now(),
+    data: {
+      settings: (await db.settings.get('main')) ?? null,
+      transactions: await db.transactions.orderBy('date').toArray(),
+      taskDone: await db.taskDone.toArray(),
+      houses: await db.houses.toArray(),
+      wishlistItems: await db.wishlistItems.toArray(),
+    },
+  }));
+  await db.meta.put({ key: 'lastBackupAt', value: file.exportedAt });
+  return file as BackupFile;
+}
+
+/** 紀錄匯出成 CSV（加 BOM，Excel 開啟中文才不會亂碼） */
+export async function exportTransactionsCsv(): Promise<string> {
+  const rows = await getDb().transactions.orderBy('date').toArray();
+  const typeLabel = { deposit: '存入', withdraw: '提領', etf_adjust: 'ETF 市值調整', balance_adjust: '校正存款' } as const;
+  const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const lines = [
+    '日期,類型,帳戶,金額,備註',
+    ...rows.map((t) =>
+      [t.date, typeLabel[t.type], t.account === 'etf' ? 'ETF' : '現金', String(t.type === 'withdraw' ? -t.amount : t.amount), esc(t.note)].join(','),
+    ),
+  ];
+  return '﻿' + lines.join('\n');
+}
+
+export async function getLastBackupAt(): Promise<string | null> {
+  return (await getDb().meta.get('lastBackupAt'))?.value ?? null;
+}
+
+/* ----- 匯入：先檢查，再整批取代 ----- */
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isNumOrNull = (v: unknown) => v === null || typeof v === 'number';
+
+function checkArray<T>(v: unknown, name: string, ok: (x: Record<string, unknown>) => boolean): T[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) throw new ValidationError(`備份檔的「${name}」格式不對`);
+  v.forEach((x, i) => {
+    if (!isObj(x) || !ok(x)) throw new ValidationError(`備份檔的「${name}」第 ${i + 1} 筆格式不對`);
+  });
+  return v as T[];
+}
+
+export interface ParsedBackup {
+  file: BackupFile;
+  summary: { transactions: number; wishlistItems: number; houses: number; taskDone: number; exportedAt: string };
+}
+
+/** 檢查備份檔內容；有問題丟出 ValidationError，不會動到資料庫 */
+export function parseBackup(text: string): ParsedBackup {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new ValidationError('這不是有效的 JSON 檔');
+  }
+  if (!isObj(raw) || raw.app !== BACKUP_APP || !isObj(raw.data)) throw new ValidationError('這不是首購存錢的備份檔');
+  if (typeof raw.version !== 'number' || raw.version > BACKUP_VERSION) throw new ValidationError('備份檔版本比 app 新，請先更新 app');
+  const d = raw.data;
+
+  let settings: SettingsRow | null = null;
+  if (d.settings != null) {
+    if (!isObj(d.settings)) throw new ValidationError('備份檔的「計畫設定」格式不對');
+    const s = d.settings;
+    for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof PlanSettings)[]) {
+      if (typeof s[k] !== typeof DEFAULT_SETTINGS[k]) throw new ValidationError(`備份檔的計畫設定缺少「${k}」`);
+    }
+    settings = { ...(s as unknown as SettingsRow), id: 'main' };
+  }
+
+  const transactions = checkArray<TransactionRow>(d.transactions, '紀錄', (t) =>
+    isStr(t.id) && isStr(t.date) && /^\d{4}-\d{2}-\d{2}$/.test(t.date) &&
+    ['deposit', 'withdraw', 'etf_adjust', 'balance_adjust'].includes(t.type as string) &&
+    ['cash', 'etf'].includes(t.account as string) && Number.isInteger(t.amount),
+  ).map((t) => ({ ...t, note: isStr(t.note) ? t.note : '', createdAt: isStr(t.createdAt) ? t.createdAt : now() }));
+
+  const taskDone = checkArray<TaskDoneRow>(d.taskDone, '待辦', (t) => isStr(t.taskId));
+
+  const wishlistItems = checkArray<WishlistItemRow>(d.wishlistItems, '願望清單', (w) =>
+    isStr(w.id) && isStr(w.name) && ROOMS.includes(w.room as never) &&
+    PRIORITIES.includes(w.priority as never) && isNumOrNull(w.price ?? null) && typeof w.bought === 'boolean',
+  );
+
+  const houses = checkArray<HouseRow>(d.houses, '看屋筆記', (h) => isStr(h.id) && isStr(h.name));
+
+  const file: BackupFile = {
+    app: BACKUP_APP,
+    version: raw.version,
+    exportedAt: isStr(raw.exportedAt) ? raw.exportedAt : '',
+    data: { settings, transactions, taskDone, houses, wishlistItems },
+  };
+  return {
+    file,
+    summary: {
+      transactions: transactions.length,
+      wishlistItems: wishlistItems.length,
+      houses: houses.length,
+      taskDone: taskDone.length,
+      exportedAt: file.exportedAt,
+    },
+  };
+}
+
+/** 用備份檔整批取代目前所有資料（在同一個交易裡，失敗就全部不變） */
+export async function importAll(file: BackupFile): Promise<void> {
+  const db = getDb();
+  const { data } = file;
+  await db.transaction('rw', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.meta], async () => {
+    // 匯入的資料已經包含存款紀錄，不需要再顯示第一次開啟的引導
+    await db.meta.put({ key: 'onboarded', value: now() });
+    await Promise.all([db.settings.clear(), db.transactions.clear(), db.taskDone.clear(), db.houses.clear(), db.wishlistItems.clear()]);
+    await db.settings.put(data.settings ?? { id: 'main', ...DEFAULT_SETTINGS, updatedAt: now() });
+    await db.transactions.bulkPut(data.transactions);
+    await db.taskDone.bulkPut(data.taskDone);
+    await db.houses.bulkPut(data.houses);
+    await db.wishlistItems.bulkPut(data.wishlistItems);
+  });
+}
+
+/* ========== 儲存空間 ========== */
+
+/** 請瀏覽器把資料標記為「持久保存」，降低被自動清除的機會。回傳是否成功 */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+  if (await navigator.storage.persisted()) return true;
+  return navigator.storage.persist();
+}

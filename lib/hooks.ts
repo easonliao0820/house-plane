@@ -1,0 +1,95 @@
+'use client';
+// React hooks：資料有變動時畫面自動更新（Dexie useLiveQuery）
+// 回傳 undefined 代表還在讀取中。
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo } from 'react';
+import { getDb } from './db';
+import {
+  buildSchedule,
+  calcBalances,
+  calcNeed,
+  needsBackup,
+  type PlanSettings,
+  type Schedule,
+} from './plan';
+import { getLastBackupAt } from './repo';
+import { useToday } from './useToday';
+
+/** 計畫設定。第一次開啟時由 <AppInit> 建立預設值，建立前回傳 undefined */
+export function useSettings() {
+  // useLiveQuery 裡只能讀、不能寫，所以這裡不呼叫 ensureSettings()
+  return useLiveQuery(() => getDb().settings.get('main'));
+}
+
+/** 所有紀錄，新的在前 */
+export function useTransactions() {
+  return useLiveQuery(async () => {
+    const rows = await getDb().transactions.toArray();
+    // 日期新的在前；同一天的，後記的在前
+    return rows.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  });
+}
+
+/** 已完成的待辦 id */
+export function useTaskDone() {
+  return useLiveQuery(async () => new Set((await getDb().taskDone.toArray()).map((t) => t.taskId)));
+}
+
+export function useWishlist() {
+  return useLiveQuery(() => getDb().wishlistItems.orderBy('createdAt').toArray());
+}
+
+export function useHouses() {
+  return useLiveQuery(() => getDb().houses.orderBy('createdAt').reverse().toArray());
+}
+
+/** 是否已完成第一次開啟的引導；讀取中為 undefined */
+export function useOnboarded() {
+  return useLiveQuery(async () => Boolean(await getDb().meta.get('onboarded')));
+}
+
+export function useLastBackupAt() {
+  return useLiveQuery(getLastBackupAt);
+}
+
+/**
+ * 備份狀態：上次備份時間、是否該提醒（超過 30 天沒備份）。讀取中為 undefined。
+ * 從沒備份過時，從完成引導那天起算。
+ */
+export function useBackupStatus() {
+  const today = useToday();
+  const info = useLiveQuery(async () => {
+    const db = getDb();
+    const [last, onboarded, count] = await Promise.all([
+      db.meta.get('lastBackupAt'),
+      db.meta.get('onboarded'),
+      db.transactions.count(),
+    ]);
+    return { lastBackupAt: last?.value ?? null, startedAt: onboarded?.value ?? null, hasData: count > 0 };
+  });
+  if (!info || !today) return undefined;
+  const nowIso = `${today}T12:00:00`;
+  return { ...info, nowIso, remind: needsBackup(info.lastBackupAt, info.startedAt, info.hasData, nowIso) };
+}
+
+export interface PlanState {
+  settings: PlanSettings;
+  schedule: Schedule;
+  need: number;
+  balances: ReturnType<typeof calcBalances>;
+}
+
+/** 設定＋紀錄算出的計畫狀態；設定改了會自動重算 */
+export function usePlan(): PlanState | undefined {
+  const settings = useSettings();
+  const txs = useTransactions();
+  return useMemo(() => {
+    if (!settings || !txs) return undefined;
+    return {
+      settings,
+      schedule: buildSchedule(settings),
+      need: calcNeed(settings),
+      balances: calcBalances(txs),
+    };
+  }, [settings, txs]);
+}

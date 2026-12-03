@@ -1,0 +1,207 @@
+// 本機資料層測試（用 fake-indexeddb 模擬瀏覽器的 IndexedDB）
+import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { AppDB, getDb, resetDbForTest } from './db';
+import { DEFAULT_SETTINGS } from './plan';
+import {
+  ValidationError,
+  addCashCorrection,
+  completeOnboarding,
+  isOnboarded,
+  addEtfMarketValue,
+  addHouse,
+  addTransaction,
+  addWish,
+  deleteTransaction,
+  ensureSettings,
+  exportAll,
+  exportTransactionsCsv,
+  getLastBackupAt,
+  importAll,
+  parseBackup,
+  resetSettings,
+  setTaskDone,
+  setWishBought,
+  updateSettings,
+  updateTransaction,
+} from './repo';
+
+beforeEach(async () => {
+  await resetDbForTest();
+});
+
+describe('計畫設定', () => {
+  it('第一次開啟時用預設值建立', async () => {
+    const s = await ensureSettings();
+    expect(s).toMatchObject({ id: 'main', ...DEFAULT_SETTINGS });
+    expect(await getDb().settings.count()).toBe(1);
+  });
+
+  it('修改後保留其他欄位，恢復預設可以還原', async () => {
+    await updateSettings({ housePrice: 1300 });
+    expect((await ensureSettings()).housePrice).toBe(1300);
+    expect((await ensureSettings()).salary).toBe(DEFAULT_SETTINGS.salary);
+    await resetSettings();
+    expect((await ensureSettings()).housePrice).toBe(1100);
+  });
+});
+
+describe('紀錄', () => {
+  it('新增、修改、刪除', async () => {
+    const t = await addTransaction({ date: '2030-03-05', type: 'deposit', account: 'cash', amount: 36000, note: ' 薪水 ' });
+    expect(t.note).toBe('薪水');
+    await updateTransaction(t.id, { amount: 30000 });
+    expect((await getDb().transactions.get(t.id))?.amount).toBe(30000);
+    await deleteTransaction(t.id);
+    expect(await getDb().transactions.count()).toBe(0);
+  });
+
+  it('金額必須是正整數', async () => {
+    await expect(addTransaction({ date: '2030-03-05', type: 'deposit', account: 'cash', amount: 0 })).rejects.toThrow(ValidationError);
+    await expect(addTransaction({ date: '2030-03-05', type: 'withdraw', account: 'cash', amount: 10.5 })).rejects.toThrow(ValidationError);
+    await expect(addTransaction({ date: '2030/03/05', type: 'deposit', account: 'cash', amount: 1 })).rejects.toThrow(ValidationError);
+  });
+
+  it('ETF 市值調整：自動算差額', async () => {
+    await addTransaction({ date: '2030-03-05', type: 'deposit', account: 'etf', amount: 20000 });
+    const up = await addEtfMarketValue(23000, '2030-03-31');
+    expect(up?.amount).toBe(3000);
+    const down = await addEtfMarketValue(21000, '2030-04-30');
+    expect(down?.amount).toBe(-2000);
+    expect(await addEtfMarketValue(21000, '2030-05-31')).toBeNull();
+  });
+});
+
+describe('待辦與願望清單', () => {
+  it('勾選與取消待辦', async () => {
+    await setTaskDone('y1-1', true);
+    expect(await getDb().taskDone.get('y1-1')).toBeTruthy();
+    await setTaskDone('y1-1', false);
+    expect(await getDb().taskDone.count()).toBe(0);
+  });
+
+  it('願望清單：名稱必填，已買到會記時間', async () => {
+    await expect(addWish({ name: '  ', room: 'living', priority: 'want' })).rejects.toThrow('請輸入名稱');
+    const w = await addWish({ name: '沙發', room: 'living', priority: 'want', price: 35000 });
+    expect(w).toMatchObject({ bought: false, boughtAt: null, url: '', note: '' });
+    await setWishBought(w.id, true);
+    const after = await getDb().wishlistItems.get(w.id);
+    expect(after?.bought).toBe(true);
+    expect(after?.boughtAt).toBeTruthy();
+  });
+});
+
+describe('匯出／匯入', () => {
+  async function seed() {
+    await updateSettings({ housePrice: 1200 });
+    await addTransaction({ date: '2030-03-05', type: 'deposit', account: 'cash', amount: 36000, note: '薪水, 三月' });
+    await addTransaction({ date: '2030-03-10', type: 'withdraw', account: 'cash', amount: 1000 });
+    await setTaskDone('y1-1', true);
+    await addWish({ name: '冰箱', room: 'kitchen', priority: 'must', price: 32000 });
+    await addHouse({ name: '汐止某社區', area: '汐止', visitDate: null, priceWan: 1080, ping: 30, age: 12, floor: '8F', score: 4, pros: '', cons: '' });
+  }
+
+  it('匯出再匯入，資料完全一樣', async () => {
+    await seed();
+    const file = await exportAll();
+    expect(await getLastBackupAt()).toBe(file.exportedAt);
+
+    await resetDbForTest();
+    const parsed = parseBackup(JSON.stringify(file));
+    expect(parsed.summary).toMatchObject({ transactions: 2, wishlistItems: 1, houses: 1, taskDone: 1 });
+    await importAll(parsed.file);
+
+    const again = await exportAll();
+    expect(again.data).toEqual(file.data);
+  });
+
+  it('匯入會取代原本的資料', async () => {
+    await seed();
+    const file = await exportAll();
+    await addTransaction({ date: '2030-04-05', type: 'deposit', account: 'cash', amount: 5000 });
+    await importAll(parseBackup(JSON.stringify(file)).file);
+    expect(await getDb().transactions.count()).toBe(2);
+  });
+
+  it('格式不對的檔案會被擋下，不動到資料', async () => {
+    await seed();
+    expect(() => parseBackup('not json')).toThrow('這不是有效的 JSON 檔');
+    expect(() => parseBackup('{"app":"other"}')).toThrow('這不是首購存錢的備份檔');
+    expect(() => parseBackup(JSON.stringify({ app: 'first-home-savings', version: 99, data: {} }))).toThrow('版本');
+    const bad = { app: 'first-home-savings', version: 1, data: { transactions: [{ id: 'x', date: '2030-01-01', type: 'deposit', account: 'cash', amount: 'abc' }] } };
+    expect(() => parseBackup(JSON.stringify(bad))).toThrow('第 1 筆');
+    expect(await getDb().transactions.count()).toBe(2);
+  });
+
+  it('CSV：提領為負數、含逗號的備註加引號', async () => {
+    await seed();
+    const csv = await exportTransactionsCsv();
+    expect(csv.startsWith('﻿日期,類型,帳戶,金額,備註')).toBe(true);
+    expect(csv).toContain('2030-03-05,存入,現金,36000,"薪水, 三月"');
+    expect(csv).toContain('2030-03-10,提領,現金,-1000,');
+  });
+});
+
+describe('校正存款與第一次開啟', () => {
+  it('校正存款：輸入實際現金，自動記差額', async () => {
+    const first = await addCashCorrection(190_000, '2026-12-02');
+    expect(first).toMatchObject({ type: 'balance_adjust', account: 'cash', amount: 190_000 });
+    await addTransaction({ date: '2026-12-10', type: 'deposit', account: 'cash', amount: 5_000 });
+    const fix = await addCashCorrection(193_000, '2026-12-31');
+    expect(fix?.amount).toBe(-2_000);
+    expect(await addCashCorrection(193_000, '2027-01-01')).toBeNull();
+  });
+
+  it('完成引導：記下現金與 ETF，之後不再顯示', async () => {
+    expect(await isOnboarded()).toBe(false);
+    await completeOnboarding(150_000, 40_000, '2026-12-02');
+    expect(await isOnboarded()).toBe(true);
+    const rows = await getDb().transactions.toArray();
+    expect(rows.map((r) => [r.type, r.amount]).sort()).toEqual([['balance_adjust', 150_000], ['etf_adjust', 40_000]]);
+  });
+
+  it('跳過引導（都填 0）不會新增紀錄', async () => {
+    await completeOnboarding(0, 0, '2026-12-02');
+    expect(await isOnboarded()).toBe(true);
+    expect(await getDb().transactions.count()).toBe(0);
+  });
+
+  it('匯入備份後視為已完成引導', async () => {
+    await addTransaction({ date: '2030-03-05', type: 'deposit', account: 'cash', amount: 1 });
+    const file = await exportAll();
+    await resetDbForTest();
+    await importAll(parseBackup(JSON.stringify(file)).file);
+    expect(await isOnboarded()).toBe(true);
+  });
+});
+
+describe('資料庫從第 1 版升級', () => {
+  async function makeV1(name: string, withTx: boolean) {
+    const old = new Dexie(name);
+    old.version(1).stores({ settings: 'id', transactions: 'id, date, type', taskDone: 'taskId', houses: 'id, createdAt', wishlistItems: 'id, room, priority, createdAt', meta: 'key' });
+    await old.open();
+    await old.table('settings').put({ id: 'main', ...DEFAULT_SETTINGS, updatedAt: '2026-12-01T00:00:00Z' });
+    if (withTx) await old.table('transactions').put({ id: 'a', date: '2026-12-05', type: 'deposit', account: 'cash', amount: 3_000, note: '', createdAt: '2026-12-05T00:00:00Z' });
+    old.close();
+  }
+
+  it('有舊紀錄：補一筆起始存款，總額不變', async () => {
+    await makeV1('upgrade-test-1', true);
+    const db = new AppDB('upgrade-test-1');
+    // 補的那筆和舊紀錄同一天，排序順序不固定，所以用類型找
+    const rows = await db.transactions.toArray();
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.type === 'balance_adjust')).toMatchObject({ type: 'balance_adjust', account: 'cash', amount: 190_000, date: '2026-12-05' });
+    expect(await db.meta.get('onboarded')).toBeTruthy();
+    await db.delete();
+  });
+
+  it('沒有舊紀錄：不補，之後走引導', async () => {
+    await makeV1('upgrade-test-2', false);
+    const db = new AppDB('upgrade-test-2');
+    expect(await db.transactions.count()).toBe(0);
+    expect(await db.meta.get('onboarded')).toBeUndefined();
+    await db.delete();
+  });
+});

@@ -1,0 +1,182 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+// 底部儲存列出現時，頁面多留空間
+.withBar {
+  padding-bottom: 120px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $space-3;
+  margin-bottom: $space-3;
+}
+
+.big {
+  @include num;
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.section {
+  margin-bottom: $space-3;
+}
+
+.sectionTitle {
+  margin-bottom: $space-2;
+  font-size: $fs-card-title;
+  font-weight: 700;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 1fr 150px;
+  align-items: center;
+  gap: 4px $space-3;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+
+  &:nth-child(2) {
+    border-top: 0;
+  }
+}
+
+.label {
+  font-size: 15px;
+}
+
+.input {
+  @include num;
+  min-height: 44px;
+  text-align: right;
+
+  &[aria-invalid='true'] {
+    border-color: var(--neg);
+  }
+}
+
+select.input,
+input[type='month'].input {
+  text-align: left;
+}
+
+.withUnit {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  input {
+    padding-right: 52px;
+  }
+
+  span {
+    position: absolute;
+    right: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+}
+
+.hint,
+.error {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.error {
+  color: var(--neg);
+  font-weight: 600;
+}
+
+.resetArea {
+  margin-top: $space-2;
+}
+
+.resetBtn {
+  width: 100%;
+  margin-top: 0;
+}
+
+/* ===== 底部浮出的預覽＋儲存 ===== */
+.bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + #{$tabbar-height} + 8px);
+  z-index: 35;
+  max-width: 456px;
+  margin: 0 auto;
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: $radius-card;
+  // 淺色、深色模式都用深色底，正負色才看得清楚
+  background: #2e3230;
+  color: #efe9de;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+  transform: translateY(calc(100% + 120px));
+  opacity: 0;
+  transition:
+    transform 550ms $ease-spring,
+    opacity 300ms;
+
+  &.barShow {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.barText {
+  font-size: 14px;
+
+  b {
+    @include num;
+  }
+}
+
+.diff {
+  margin-left: 4px;
+  opacity: 0.75;
+  font-size: 13px;
+}
+
+// 深色底上的正負色要亮一點
+.pos {
+  color: #9fd3b0;
+}
+
+.neg {
+  color: #f2a39b;
+}
+
+.barBtns {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: $space-2;
+
+  button {
+    @include press(0.95);
+    min-height: $tap-min;
+    border-radius: $radius-control;
+    font-weight: 700;
+  }
+}
+
+.cancel {
+  background: rgb(255 255 255 / 0.12);
+  color: inherit;
+}
+
+.saveBtn {
+  background: var(--primary);
+  color: #fff;
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}

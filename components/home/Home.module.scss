@@ -1,0 +1,353 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-3;
+}
+
+// 卡片依序進場（--i 是第幾張）
+.reveal {
+  animation: reveal 700ms $ease-out both;
+  animation-delay: calc(var(--i, 0) * #{$stagger});
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $space-3;
+  margin-bottom: $space-2;
+}
+
+.eyebrow {
+  @include num;
+  font-size: $fs-caption;
+  color: var(--muted);
+  margin-bottom: $space-1;
+}
+
+.title {
+  font-size: $fs-title;
+  font-weight: 800;
+}
+
+.chip {
+  @include num;
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: $fs-caption;
+  font-weight: 600;
+}
+
+.card {
+  @include card;
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cardTitle {
+  font-size: $fs-card-title;
+  font-weight: 700;
+}
+
+.caption {
+  @include num;
+  font-size: $fs-caption;
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.pos {
+  color: var(--pos);
+}
+
+.neg {
+  color: var(--neg);
+}
+
+/* ===== 圓環 ===== */
+.ringCard {
+  text-align: center;
+  padding: 22px 18px 20px;
+}
+
+.ring {
+  position: relative;
+  width: min(236px, 66vw);
+  aspect-ratio: 1;
+  margin: 0 auto;
+
+  svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    overflow: visible;
+  }
+}
+
+.ringTrack {
+  fill: none;
+  stroke: var(--primary-soft);
+  stroke-width: 18;
+}
+
+.ringBar {
+  fill: none;
+  stroke-width: 18;
+  stroke-linecap: round;
+  filter: drop-shadow(0 4px 8px var(--glow));
+}
+
+.ringCenter {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 2px;
+}
+
+.ringPct {
+  @include num;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+
+  small {
+    font-size: 20px;
+    font-weight: 700;
+    margin-left: 2px;
+  }
+}
+
+.ringTotal {
+  @include num;
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ringNeed {
+  @include num;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.eta {
+  margin-top: 14px;
+  font-size: $fs-body;
+
+  strong {
+    @include num;
+    color: var(--primary-ink);
+  }
+}
+
+/* ===== 本月 ===== */
+.monthRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 10px 0;
+}
+
+.big {
+  @include num;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+  }
+}
+
+.barDone i {
+  background: var(--pos);
+}
+
+.cheer {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pos);
+  animation: pop 600ms $ease-spring both;
+
+  b {
+    @include num;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) translateY(6px);
+  }
+}
+
+.glow {
+  animation: glow 1600ms $ease-out;
+}
+
+@keyframes glow {
+  0% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  25% {
+    box-shadow:
+      0 0 0 6px var(--glow),
+      0 0 36px var(--glow);
+  }
+  100% {
+    box-shadow: var(--shadow-1);
+  }
+}
+
+/* ===== 倒數 ===== */
+.countdown {
+  text-align: center;
+  padding: 24px 18px;
+}
+
+.countdownNum {
+  @include num;
+  margin: $space-2 0;
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--primary);
+}
+
+.countdownStart {
+  margin-top: 14px;
+
+  strong {
+    @include num;
+  }
+}
+
+/* ===== 領先／配置 ===== */
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $space-3;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.stat {
+  @include num;
+  margin: 6px 0 4px;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.alloc {
+  display: flex;
+  height: 10px;
+  margin: 10px 0 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--primary-soft);
+
+  i {
+    display: block;
+  }
+}
+
+.legend {
+  @include num;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+
+/* ===== 最近紀錄 ===== */
+.recent {
+  margin-top: 6px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: $tap-min;
+  padding-top: 6px;
+  color: var(--primary-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.empty {
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.emptyMark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 12px;
+  border: 2px dashed var(--line);
+  border-radius: 18px;
+  font-size: 22px;
+}
+
+/* ===== 讀取中 ===== */
+.skeleton {
+  border-radius: $radius-card;
+  background: var(--card);
+  opacity: 0.6;
+  animation: breathe 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.3;
+  }
+}

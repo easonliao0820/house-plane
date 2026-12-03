@@ -1,0 +1,68 @@
+@use '../../styles/tokens' as *;
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(25 20 12 / 0.38);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 350ms;
+
+  &.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 41;
+  max-width: 480px;
+  max-height: 92dvh;
+  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 $space-5 calc(env(safe-area-inset-bottom) + 24px);
+  background: var(--card);
+  border-radius: $radius-sheet $radius-sheet 0 0;
+  box-shadow: var(--shadow-3);
+  transform: translateY(105%);
+  // 關閉：快速滑下
+  transition: transform 320ms $ease-out;
+
+  &.show {
+    transform: translateY(0);
+    // 打開：帶回彈
+    transition: transform 550ms $ease-spring;
+  }
+}
+
+.handleArea {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: 10px;
+  margin: 0 (-$space-5);
+  padding-inline: $space-5;
+  background: var(--card);
+  touch-action: none;
+  cursor: grab;
+}
+
+.grabber {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  margin: 0 auto 14px;
+}
+
+.title {
+  font-size: $fs-card-title;
+  font-weight: 700;
+  padding-bottom: 14px;
+}
