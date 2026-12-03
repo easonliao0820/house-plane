@@ -567,3 +567,93 @@ export function needsBackup(lastBackupAt: string | null, startedAt: string | nul
   if (!from) return true;
   return daysBetween(from, nowIso) > BACKUP_REMIND_DAYS;
 }
+
+/* ========== 上班前的人生時程（首頁倒數進度條） ========== */
+
+export interface LifeEvent {
+  id: string;
+  /** 事件名稱，例如「實習」「當兵」「碩士」 */
+  name: string;
+  /** 開始月份 'YYYY-MM' */
+  month: string;
+}
+
+/** 預設事件（「上班」不用存，固定用計畫的 startMonth） */
+export const DEFAULT_LIFE_EVENTS: LifeEvent[] = [
+  { id: 'internship', name: '實習', month: '2027-02' },
+  { id: 'military', name: '當兵', month: '2027-07' },
+];
+
+export interface TimelineMarker {
+  id: string;
+  name: string;
+  month: YearMonth;
+  /** 在進度條上的位置 0–1 */
+  pos: number;
+  /** 標籤放第幾排（0 最靠近進度條），避免文字重疊 */
+  row: number;
+  /** 標籤對齊：靠左邊緣時靠左、靠右邊緣時靠右 */
+  align: 'start' | 'center' | 'end';
+  /** 是否已經開始（今天已過這個月份的第一天） */
+  passed: boolean;
+  /** 是否為終點「上班」 */
+  isWork: boolean;
+}
+
+export interface Timeline {
+  /** 進度條起點（開始使用 app 那天）'YYYY-MM-DD' */
+  start: string;
+  /** 今天走到哪裡 0–1 */
+  progress: number;
+  markers: TimelineMarker[];
+  /** 標籤共有幾排 */
+  rows: number;
+}
+
+/** 兩個標籤至少要隔多遠（佔整條的比例），太近就放到上一排 */
+const LABEL_GAP = 0.2;
+const EDGE = 0.1;
+
+const dayNum = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / 86_400_000;
+};
+const ymDate = (ym: YearMonth) => `${ym.year}-${String(ym.month).padStart(2, '0')}-01`;
+
+/**
+ * 首頁上班前的進度條：起點是開始使用 app 那天，終點是開始上班的月份。
+ * 事件依日期放在進度條上；早於起點的放在最左邊，晚於上班的不顯示。
+ */
+export function lifeTimeline(startMonth: string, start: string, today: string, events: LifeEvent[]): Timeline {
+  const work = parseYearMonth(startMonth);
+  const from = dayNum(start);
+  const to = dayNum(ymDate(work));
+  const span = to - from;
+  const posOf = (date: string) => (span <= 0 ? 1 : Math.min(1, Math.max(0, (dayNum(date) - from) / span)));
+  const todayNum = dayNum(today);
+
+  const list = events
+    .filter((e) => /^\d{4}-(0[1-9]|1[0-2])$/.test(e.month) && e.month < startMonth)
+    .map((e) => ({ id: e.id, name: e.name, month: parseYearMonth(e.month), isWork: false }))
+    .sort((a, b) => a.month.year * 12 + a.month.month - (b.month.year * 12 + b.month.month));
+  // 「上班」先放在最下面那排（火柴人頭上），其他事件找第一排放得下的位置
+  const workItem = { id: 'work', name: '上班', month: work, isWork: true };
+  const rows: number[][] = [];
+  const place = (e: typeof workItem): TimelineMarker => {
+    const pos = posOf(ymDate(e.month));
+    let row = rows.findIndex((r) => r.every((p) => Math.abs(pos - p) >= LABEL_GAP));
+    if (row === -1) row = rows.push([]) - 1;
+    rows[row].push(pos);
+    return {
+      ...e,
+      pos,
+      row,
+      align: pos < EDGE ? 'start' : pos > 1 - EDGE ? 'end' : 'center',
+      passed: todayNum >= dayNum(ymDate(e.month)),
+    };
+  };
+  const workMarker = place(workItem);
+  const markers = [...list.map(place), workMarker];
+
+  return { start, progress: posOf(today), markers, rows: rows.length };
+}

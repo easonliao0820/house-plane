@@ -10,6 +10,8 @@ import { fmt } from '@/lib/format';
 import { useSettings } from '@/lib/hooks';
 import { DEFAULT_SETTINGS, calcNeed, planTargetMonth, validateSettings, type PlanSettings, type YearMonth } from '@/lib/plan';
 import { resetSettings, updateSettings } from '@/lib/repo';
+import { useToday } from '@/lib/useToday';
+import LifeEventsEditor from './LifeEventsEditor';
 import styles from './Settings.module.scss';
 
 type NumKey = Exclude<keyof PlanSettings, 'startMonth'>;
@@ -78,6 +80,7 @@ export default function SettingsView() {
 
 function SettingsForm({ settings }: { settings: PlanSettings }) {
   const fx = useFx();
+  const today = useToday();
   const [draft, setDraft] = useState<Draft>(() => toDraft(settings));
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -131,7 +134,17 @@ function SettingsForm({ settings }: { settings: PlanSettings }) {
         </section>
       ))}
 
-      <section className={`${page.reveal} ${styles.resetArea}`} style={{ '--i': 5 } as React.CSSProperties}>
+      {today && (
+        <LifeEventsEditor
+          startMonth={draft.startMonth}
+          onStartMonthChange={(v) => set('startMonth', v)}
+          startMonthError={errors.startMonth}
+          today={today}
+          index={SECTIONS.length + 2}
+        />
+      )}
+
+      <section className={`${page.reveal} ${styles.resetArea}`} style={{ '--i': SECTIONS.length + 3 } as React.CSSProperties}>
         {confirmReset ? (
           <div className={form.confirm} role="alertdialog" aria-label="確認恢復預設">
             <p>所有計畫設定會恢復成預設值（紀錄不會被刪除）。確定嗎？</p>

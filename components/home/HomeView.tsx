@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFx } from '@/components/fx/FxProvider';
 import TxRow from '@/components/record/TxRow';
+import { useOpenRecordSheet } from '@/components/shell/RecordSheetContext';
 import { fmt, ymOf } from '@/lib/format';
-import { useSettings, useTransactions } from '@/lib/hooks';
+import { useLifeEvents, useSettings, useTimelineStart, useTransactions } from '@/lib/hooks';
 import { crossedMilestones, homeSummary, parseYearMonth, reachedMilestones, type HomeSummary } from '@/lib/plan';
 import { easeOutBack, useAnimatedNumber } from '@/lib/useAnimatedNumber';
 import { useToday } from '@/lib/useToday';
 import InstallHint from './InstallHint';
+import LifeTimeline from './LifeTimeline';
 import ProgressRing from './ProgressRing';
 import styles from './Home.module.scss';
 
@@ -26,9 +28,12 @@ const saveCelebrated = (s: Set<number>) => localStorage.setItem(MILESTONE_KEY, J
 
 export default function HomeView() {
   const fx = useFx();
+  const openRecordSheet = useOpenRecordSheet();
   const settings = useSettings();
   const txs = useTransactions();
   const today = useToday();
+  const lifeEvents = useLifeEvents();
+  const timelineStart = useTimelineStart();
 
   const summary = useMemo(
     () => (settings && txs && today ? homeSummary(settings, txs, ymOf(today)) : null),
@@ -100,6 +105,9 @@ export default function HomeView() {
         <MonthCard summary={summary} />
       ) : (
         <section className={`${styles.card} ${styles.countdown} ${styles.reveal}`} style={{ '--i': 2 } as React.CSSProperties}>
+          {lifeEvents && timelineStart !== undefined && (
+            <LifeTimeline startMonth={settings.startMonth} start={timelineStart ?? today} today={today} events={lifeEvents} />
+          )}
           <p className={styles.muted}>距離開始上班還有</p>
           <p className={styles.countdownNum}>{summary.monthsUntilStart}</p>
           <p className={styles.muted}>
@@ -132,8 +140,10 @@ export default function HomeView() {
           </>
         ) : (
           <div className={styles.empty}>
-            <div className={styles.emptyMark}>＋</div>
-            按下方 ＋ 記下第一筆存款
+            <button type="button" className={styles.emptyMark} aria-label="記一筆" onClick={openRecordSheet}>
+              ＋
+            </button>
+            按 ＋ 記下第一筆存款
           </div>
         )}
       </section>

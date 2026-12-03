@@ -1,0 +1,226 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+// 尺寸：進度條高度、火柴人佔的高度、每排標籤的高度
+$track: 10px;
+$man: 38px;
+$row: 34px;
+
+.timeline {
+  margin-bottom: $space-4;
+  text-align: left;
+}
+
+// 標籤＋進度條＋火柴人的區塊；標籤排數越多越高
+.stage {
+  position: relative;
+  height: calc(#{$track + $man} + var(--rows) * #{$row});
+  // 左右留一點空間，火柴人與邊緣的標籤才不會貼邊
+  margin: 0 14px 0 4px;
+}
+
+/* ===== 進度條 ===== */
+.track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: $track;
+  border-radius: 999px;
+  background: var(--primary-soft);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ring-a), var(--ring-b));
+}
+
+.dot {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--pos) * 100%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--line);
+  transform: translate(-50%, -50%);
+}
+
+.dotPassed {
+  background: var(--primary);
+  border-color: var(--card);
+}
+
+/* ===== 事件標記 ===== */
+// 從進度條中線往上長出一條細線，標籤放在線的頂端
+.marker {
+  position: absolute;
+  left: calc(var(--pos) * 100%);
+  bottom: $track * 0.5;
+  width: 0;
+  height: calc(#{$track * 0.5 + $man} + var(--row) * #{$row});
+  animation: pop $dur-base $ease-spring both;
+  animation-delay: calc(300ms + var(--i) * 90ms);
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+.label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  display: grid;
+  padding-bottom: 3px;
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1.2;
+  transform: translateX(-50%);
+
+  b {
+    font-size: $fs-caption;
+    font-weight: 700;
+  }
+
+  small {
+    @include num;
+    font-size: 11px;
+    color: var(--muted);
+  }
+}
+
+// 靠近左右邊緣時改成靠左／靠右，才不會超出卡片
+.start .label {
+  left: -6px;
+  text-align: left;
+  transform: none;
+}
+
+.end .label {
+  left: auto;
+  right: -10px;
+  text-align: right;
+  transform: none;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -0.75px;
+  width: 1.5px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.passed {
+  .tick {
+    background: var(--primary);
+  }
+
+  .label b {
+    color: var(--primary-ink);
+  }
+}
+
+// 終點「上班」：標籤在火柴人頭上，用主色
+.work .label b {
+  color: var(--primary-ink);
+  font-size: 14px;
+}
+
+/* ===== 火柴人 ===== */
+.man {
+  position: absolute;
+  right: -10px;
+  bottom: $track - 1px;
+  width: 24px;
+  height: 36px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+
+  circle {
+    fill: var(--ink);
+    stroke: none;
+  }
+}
+
+.body {
+  animation: bob 420ms ease-in-out infinite alternate;
+
+  @keyframes bob {
+    to {
+      transform: translateY(-1.2px);
+    }
+  }
+}
+
+// 手腳從肩膀／臀部擺動；一前一後
+.limb {
+  transform-box: view-box;
+  animation: swing 840ms ease-in-out infinite;
+}
+
+.legA,
+.legB {
+  transform-origin: 12px 21px;
+}
+
+.armA,
+.armB {
+  transform-origin: 12px 12px;
+  --amp: 0.6;
+}
+
+.legA {
+  transform: rotate(22deg);
+}
+
+.legB {
+  transform: rotate(-22deg);
+  animation-delay: -420ms;
+}
+
+.armA {
+  transform: rotate(-14deg);
+  animation-delay: -420ms;
+}
+
+.armB {
+  transform: rotate(14deg);
+}
+
+@keyframes swing {
+  0%,
+  100% {
+    transform: rotate(calc(26deg * var(--amp, 1)));
+  }
+
+  50% {
+    transform: rotate(calc(-26deg * var(--amp, 1)));
+  }
+}
+
+.from {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+// 減少動態效果：火柴人停下來（不然動畫時間被縮成 0.01ms 會一直閃）
+@media (prefers-reduced-motion: reduce) {
+  .body,
+  .limb {
+    animation: none !important;
+  }
+}

@@ -180,3 +180,43 @@ input[type='month'].input {
     opacity: 0.5;
   }
 }
+
+/* ===== 上班前的時程 ===== */
+.eventRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 44px;
+  align-items: center;
+  gap: $space-2;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.eventName {
+  min-height: 44px;
+}
+
+.eventFixed {
+  padding-left: 14px;
+  font-weight: 700;
+  color: var(--primary-ink);
+}
+
+.eventDelete {
+  @include press(0.9);
+  width: 44px;
+  height: 44px;
+  border-radius: $radius-control;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.eventEmpty {
+  padding: $space-3 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.addEvent {
+  width: 100%;
+  margin-top: $space-2;
+}

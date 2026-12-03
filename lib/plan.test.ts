@@ -12,6 +12,7 @@ import {
   groupWishes,
   planTargetMonth,
   validateSettings,
+  lifeTimeline,
   homeSummary,
   reachedMilestones,
   forecastTargetMonth,
@@ -339,3 +340,50 @@ describe('備份提醒', () => {
     expect(daysBetween('2030-03-01T00:00:00Z', now)).toBe(30);
   });
 });
+
+describe('上班前的人生時程', () => {
+  const events = [
+    { id: 'military', name: '當兵', month: '2027-07' },
+    { id: 'internship', name: '實習', month: '2027-02' },
+    { id: 'late', name: '太晚', month: '2029-01' },
+  ];
+
+  it('依日期排序、算位置，晚於上班的不顯示，最後是上班', () => {
+    const t = lifeTimeline('2028-07', '2026-12-01', '2026-12-01', events);
+    expect(t.markers.map((m) => m.name)).toEqual(['實習', '當兵', '上班']);
+    expect(t.progress).toBe(0);
+    const work = t.markers.at(-1)!;
+    expect(work).toMatchObject({ pos: 1, row: 0, align: 'end', isWork: true, passed: false });
+    // 2026-12-01 → 2028-07-01 共 578 天；2027-02-01 是第 62 天
+    expect(t.markers[0].pos).toBeCloseTo(62 / 578);
+  });
+
+  it('今天走到一半；已開始的事件標記 passed', () => {
+    const t = lifeTimeline('2028-07', '2026-12-01', '2027-09-15', events);
+    expect(t.progress).toBeCloseTo((dayDiff('2026-12-01', '2027-09-15')) / 578);
+    expect(t.markers.map((m) => m.passed)).toEqual([true, true, false]);
+  });
+
+  it('早於起點的事件放在最左邊；太近的標籤換一排', () => {
+    const t = lifeTimeline('2028-07', '2027-03-01', '2027-03-01', [
+      { id: 'a', name: '實習', month: '2027-02' },
+      { id: 'b', name: '畢業', month: '2027-08' },
+      { id: 'c', name: '當兵', month: '2027-09' },
+    ]);
+    expect(t.markers[0]).toMatchObject({ pos: 0, align: 'start', row: 0 });
+    // 畢業和當兵只差一個月，當兵要換到第 2 排
+    expect(t.markers[1].row).toBe(0);
+    expect(t.markers[2].row).toBe(1);
+    expect(t.rows).toBe(2);
+  });
+
+  it('起點已經晚於上班時，進度條是滿的', () => {
+    const t = lifeTimeline('2028-07', '2028-08-01', '2028-08-01', []);
+    expect(t.progress).toBe(1);
+    expect(t.markers).toHaveLength(1);
+  });
+});
+
+function dayDiff(a: string, b: string) {
+  return (Date.parse(b) - Date.parse(a)) / 86_400_000;
+}

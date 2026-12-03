@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useFx } from '@/components/fx/FxProvider';
 import TxRow, { flashTxRow } from '@/components/record/TxRow';
+import { useOpenRecordSheet } from '@/components/shell/RecordSheetContext';
 import Segmented from '@/components/ui/Segmented';
 import type { TransactionRow } from '@/lib/db';
 import { fmt, prefersReducedMotion } from '@/lib/format';
@@ -21,6 +22,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 
 export default function RecordsView() {
   const fx = useFx();
+  const openRecordSheet = useOpenRecordSheet();
   const settings = useSettings();
   const txs = useTransactions();
   const [filter, setFilter] = useState<Filter>('all');
@@ -77,8 +79,14 @@ export default function RecordsView() {
 
       {groups.length === 0 ? (
         <section className={styles.empty}>
-          <div className={styles.emptyMark}>＋</div>
-          {txs.length === 0 ? '還沒有紀錄，按下方 ＋ 記下第一筆存款' : '這個篩選沒有紀錄'}
+          {txs.length === 0 ? (
+            <button type="button" className={styles.emptyMark} aria-label="記一筆" onClick={openRecordSheet}>
+              ＋
+            </button>
+          ) : (
+            <div className={styles.emptyMark}>＋</div>
+          )}
+          {txs.length === 0 ? '還沒有紀錄，按 ＋ 記下第一筆存款' : '這個篩選沒有紀錄'}
         </section>
       ) : (
         // key 跟著篩選換，切換時重新播放進場動畫

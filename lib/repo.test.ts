@@ -25,6 +25,10 @@ import {
   setWishBought,
   updateSettings,
   updateTransaction,
+  addLifeEvent,
+  updateLifeEvent,
+  deleteLifeEvent,
+  getTimelineStart,
 } from './repo';
 
 beforeEach(async () => {
@@ -194,6 +198,8 @@ describe('資料庫從第 1 版升級', () => {
     expect(rows).toHaveLength(2);
     expect(rows.find((r) => r.type === 'balance_adjust')).toMatchObject({ type: 'balance_adjust', account: 'cash', amount: 190_000, date: '2026-12-05' });
     expect(await db.meta.get('onboarded')).toBeTruthy();
+    // 第 3 版：補上預設的人生事件
+    expect((await db.lifeEvents.toArray()).map((e) => e.name).sort()).toEqual(['實習', '當兵'].sort());
     await db.delete();
   });
 
@@ -203,5 +209,48 @@ describe('資料庫從第 1 版升級', () => {
     expect(await db.transactions.count()).toBe(0);
     expect(await db.meta.get('onboarded')).toBeUndefined();
     await db.delete();
+  });
+});
+
+describe('人生事件', () => {
+  it('全新資料庫有預設的實習、當兵', async () => {
+    const rows = await getDb().lifeEvents.orderBy('month').toArray();
+    expect(rows.map((r) => [r.name, r.month])).toEqual([
+      ['實習', '2027-02'],
+      ['當兵', '2027-07'],
+    ]);
+  });
+
+  it('新增、修改、刪除，名稱和月份要檢查', async () => {
+    const e = await addLifeEvent({ name: ' 碩士 ', month: '2027-09' });
+    expect(e.name).toBe('碩士');
+    await updateLifeEvent(e.id, { month: '2027-08' });
+    expect((await getDb().lifeEvents.get(e.id))?.month).toBe('2027-08');
+    await expect(addLifeEvent({ name: '', month: '2027-09' })).rejects.toThrow(ValidationError);
+    await expect(addLifeEvent({ name: '碩士', month: '2027-13' })).rejects.toThrow(ValidationError);
+    await deleteLifeEvent(e.id);
+    expect(await getDb().lifeEvents.count()).toBe(2);
+  });
+
+  it('匯出包含人生事件；匯入舊備份（沒有人生事件）改用預設值', async () => {
+    await addLifeEvent({ name: '碩士', month: '2027-09' });
+    const file = await exportAll();
+    expect(file.data.lifeEvents).toHaveLength(3);
+
+    await importAll(parseBackup(JSON.stringify(file)).file);
+    expect(await getDb().lifeEvents.count()).toBe(3);
+
+    const oldData = { ...file.data };
+    delete oldData.lifeEvents;
+    await importAll(parseBackup(JSON.stringify({ ...file, data: oldData })).file);
+    expect(await getDb().lifeEvents.count()).toBe(2);
+  });
+
+  it('進度條起點：完成引導那天，或更早的紀錄日期', async () => {
+    expect(await getTimelineStart()).toBeNull();
+    await getDb().meta.put({ key: 'onboarded', value: '2026-12-03T08:00:00.000Z' });
+    expect(await getTimelineStart()).toBe('2026-12-03');
+    await addTransaction({ date: '2026-11-20', type: 'deposit', account: 'cash', amount: 1000 });
+    expect(await getTimelineStart()).toBe('2026-11-20');
   });
 });

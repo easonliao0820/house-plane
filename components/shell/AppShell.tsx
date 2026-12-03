@@ -9,6 +9,7 @@ import { IconCheckSquare, IconHome, IconList, IconMore, IconPlus } from '@/compo
 import OnboardingSheet from '@/components/record/OnboardingSheet';
 import RecordSheet from '@/components/record/RecordSheet';
 import { useBackupStatus } from '@/lib/hooks';
+import { RecordSheetContext } from './RecordSheetContext';
 import styles from './AppShell.module.scss';
 
 const TABS = [
@@ -39,12 +40,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
     setNav({ path: pathname, index: current, dir });
   }
 
-  const openSheet = () => {
-    if (sheetOpen) return setSheetOpen(false);
-    // 先同步打開（拿掉 inert），再立刻 focus，iPhone 才會跳出數字鍵盤
+  // 先同步打開（拿掉 inert），再立刻 focus，iPhone 才會跳出數字鍵盤
+  const showSheet = useCallback(() => {
     flushSync(() => setSheetOpen(true));
     amountRef.current?.focus({ preventScroll: true });
-  };
+  }, []);
+  const openSheet = () => (sheetOpen ? setSheetOpen(false) : showSheet());
   const closeSheet = useCallback(() => {
     setSheetOpen(false);
     amountRef.current?.blur();
@@ -52,6 +53,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <FxProvider>
+      <RecordSheetContext.Provider value={showSheet}>
       <div className={styles.app}>
         <main
           key={pathname}
@@ -60,6 +62,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      </RecordSheetContext.Provider>
 
       <nav className={styles.tabbar} aria-label="主要分頁">
         {TABS.slice(0, 2).map((t, i) => (

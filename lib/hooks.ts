@@ -12,7 +12,7 @@ import {
   type PlanSettings,
   type Schedule,
 } from './plan';
-import { getLastBackupAt } from './repo';
+import { getLastBackupAt, getTimelineStart } from './repo';
 import { useToday } from './useToday';
 
 /** 計畫設定。第一次開啟時由 <AppInit> 建立預設值，建立前回傳 undefined */
@@ -46,6 +46,16 @@ export function useHouses() {
 /** 是否已完成第一次開啟的引導；讀取中為 undefined */
 export function useOnboarded() {
   return useLiveQuery(async () => Boolean(await getDb().meta.get('onboarded')));
+}
+
+/** 上班前的人生事件，依月份排序 */
+export function useLifeEvents() {
+  return useLiveQuery(() => getDb().lifeEvents.orderBy('month').toArray());
+}
+
+/** 倒數進度條的起點 'YYYY-MM-DD'；還沒開始使用為 null，讀取中為 undefined */
+export function useTimelineStart() {
+  return useLiveQuery(getTimelineStart);
 }
 
 export function useLastBackupAt() {

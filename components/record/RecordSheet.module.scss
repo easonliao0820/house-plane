@@ -98,7 +98,8 @@
 
 .row2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  // minmax(0, 1fr)：iPhone 的日期欄有自帶最小寬度，用 1fr 會把欄位撐出畫面
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -115,6 +116,28 @@
 
   &:focus {
     border-color: var(--primary);
+  }
+
+  // iPhone Safari 的日期／月份欄：去掉系統外觀，不然寬度、高度、對齊都會跑掉
+  &[type='date'],
+  &[type='month'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    height: 48px;
+    line-height: 48px;
+    text-align: left;
+  }
+
+  &::-webkit-date-and-time-value {
+    text-align: left;
+    margin: 0;
+  }
+
+  &::-webkit-datetime-edit {
+    padding: 0;
   }
 }
 

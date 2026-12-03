@@ -1,7 +1,7 @@
 // 本機資料庫（IndexedDB，用 Dexie 操作）—— CLAUDE.md 第 8 節
 // 元件不要直接用這個檔案，請透過 lib/repo.ts 或 lib/hooks.ts。
 import Dexie, { type EntityTable } from 'dexie';
-import type { Account, PlanSettings, TransactionType } from './plan';
+import { DEFAULT_LIFE_EVENTS, type Account, type LifeEvent, type PlanSettings, type TransactionType } from './plan';
 
 /* ========== 資料表型別 ========== */
 
@@ -72,6 +72,16 @@ export interface WishlistItemRow {
   createdAt: string;
 }
 
+/** 上班前的人生事件（實習、當兵、碩士…），顯示在首頁的倒數進度條 */
+export interface LifeEventRow extends LifeEvent {
+  createdAt: string;
+}
+
+export const defaultLifeEvents = (): LifeEventRow[] => {
+  const createdAt = new Date().toISOString();
+  return DEFAULT_LIFE_EVENTS.map((e) => ({ ...e, createdAt }));
+};
+
 export interface MetaRow {
   key: string;
   value: string;
@@ -88,6 +98,7 @@ export class AppDB extends Dexie {
   houses!: EntityTable<HouseRow, 'id'>;
   wishlistItems!: EntityTable<WishlistItemRow, 'id'>;
   meta!: EntityTable<MetaRow, 'key'>;
+  lifeEvents!: EntityTable<LifeEventRow, 'id'>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -127,6 +138,18 @@ export class AppDB extends Dexie {
         }
         await tx.table<MetaRow, string>('meta').put({ key: 'onboarded', value: createdAt });
       });
+
+    // 第 3 版：新增「人生事件」資料表，放入預設的實習、當兵
+    this.version(3)
+      .stores({ ...stores, lifeEvents: 'id, month' })
+      .upgrade(async (tx) => {
+        await tx.table<LifeEventRow, string>('lifeEvents').bulkPut(defaultLifeEvents());
+      });
+
+    // 全新的資料庫（不會跑 upgrade）也放入預設事件
+    this.on('populate', async (tx) => {
+      await tx.table<LifeEventRow, string>('lifeEvents').bulkPut(defaultLifeEvents());
+    });
   }
 }
 

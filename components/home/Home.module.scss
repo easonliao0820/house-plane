@@ -338,6 +338,15 @@
   font-size: 22px;
 }
 
+// 空狀態的 ＋ 也可以按，直接打開「記一筆」
+button.emptyMark {
+  @include press(0.9);
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+  cursor: pointer;
+}
+
 /* ===== 讀取中 ===== */
 .skeleton {
   border-radius: $radius-card;

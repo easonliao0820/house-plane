@@ -3,8 +3,10 @@
 import {
   PRIORITIES,
   ROOMS,
+  defaultLifeEvents,
   getDb,
   type HouseRow,
+  type LifeEventRow,
   type SettingsRow,
   type TaskDoneRow,
   type TransactionRow,
@@ -212,10 +214,53 @@ export async function deleteHouse(id: string): Promise<void> {
   await getDb().houses.delete(id);
 }
 
+/* ========== 上班前的人生事件（首頁倒數進度條） ========== */
+
+export type LifeEventInput = { name: string; month: string };
+
+function checkLifeEvent(e: LifeEventInput): void {
+  if (!e.name.trim()) throw new ValidationError('請輸入事件名稱');
+  if (e.name.trim().length > 8) throw new ValidationError('事件名稱最多 8 個字');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(e.month)) throw new ValidationError('請選擇開始月份');
+}
+
+export async function addLifeEvent(input: LifeEventInput): Promise<LifeEventRow> {
+  checkLifeEvent(input);
+  const row: LifeEventRow = { id: newId(), name: input.name.trim(), month: input.month, createdAt: now() };
+  await getDb().lifeEvents.add(row);
+  return row;
+}
+
+export async function updateLifeEvent(id: string, patch: Partial<LifeEventInput>) {
+  const db = getDb();
+  const current = await db.lifeEvents.get(id);
+  if (!current) throw new ValidationError('找不到這個事件');
+  const next = { ...current, ...patch };
+  checkLifeEvent(next);
+  next.name = next.name.trim();
+  await db.lifeEvents.put(next);
+  return next;
+}
+
+export async function deleteLifeEvent(id: string): Promise<void> {
+  await getDb().lifeEvents.delete(id);
+}
+
+/**
+ * 倒數進度條的起點：開始使用 app 那天（完成引導），
+ * 如果有更早的紀錄（例如從備份匯入）就用最早一筆紀錄的日期。沒有就是 null。
+ */
+export async function getTimelineStart(): Promise<string | null> {
+  const db = getDb();
+  const [onboarded, first] = await Promise.all([db.meta.get('onboarded'), db.transactions.orderBy('date').first()]);
+  const dates = [onboarded?.value.slice(0, 10), first?.date].filter((d): d is string => Boolean(d));
+  return dates.length ? dates.sort()[0] : null;
+}
+
 /* ========== 匯出／匯入（4.5） ========== */
 
 export const BACKUP_APP = 'first-home-savings';
-// 備份檔格式沒變（只多了 balance_adjust 類型），舊備份檔可以直接匯入
+// 備份檔格式沒變（只多了 balance_adjust 類型和 lifeEvents），舊備份檔可以直接匯入
 export const BACKUP_VERSION = 1;
 
 export interface BackupData {
@@ -224,6 +269,8 @@ export interface BackupData {
   taskDone: TaskDoneRow[];
   houses: HouseRow[];
   wishlistItems: WishlistItemRow[];
+  /** 舊備份檔沒有這個欄位，匯入時改用預設事件 */
+  lifeEvents?: LifeEventRow[];
 }
 
 export interface BackupFile {
@@ -236,7 +283,7 @@ export interface BackupFile {
 /** 匯出全部資料，並記下這次備份時間 */
 export async function exportAll(): Promise<BackupFile> {
   const db = getDb();
-  const file = await db.transaction('r', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems], async () => ({
+  const file = await db.transaction('r', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents], async () => ({
     app: BACKUP_APP,
     version: BACKUP_VERSION,
     exportedAt: now(),
@@ -246,6 +293,7 @@ export async function exportAll(): Promise<BackupFile> {
       taskDone: await db.taskDone.toArray(),
       houses: await db.houses.toArray(),
       wishlistItems: await db.wishlistItems.toArray(),
+      lifeEvents: await db.lifeEvents.orderBy('month').toArray(),
     },
   }));
   await db.meta.put({ key: 'lastBackupAt', value: file.exportedAt });
@@ -327,11 +375,18 @@ export function parseBackup(text: string): ParsedBackup {
 
   const houses = checkArray<HouseRow>(d.houses, '看屋筆記', (h) => isStr(h.id) && isStr(h.name));
 
+  const lifeEvents =
+    d.lifeEvents === undefined
+      ? undefined
+      : checkArray<LifeEventRow>(d.lifeEvents, '人生事件', (e) =>
+          isStr(e.id) && isStr(e.name) && isStr(e.month) && /^\d{4}-(0[1-9]|1[0-2])$/.test(e.month),
+        ).map((e) => ({ ...e, createdAt: isStr(e.createdAt) ? e.createdAt : now() }));
+
   const file: BackupFile = {
     app: BACKUP_APP,
     version: raw.version,
     exportedAt: isStr(raw.exportedAt) ? raw.exportedAt : '',
-    data: { settings, transactions, taskDone, houses, wishlistItems },
+    data: { settings, transactions, taskDone, houses, wishlistItems, ...(lifeEvents ? { lifeEvents } : {}) },
   };
   return {
     file,
@@ -349,15 +404,16 @@ export function parseBackup(text: string): ParsedBackup {
 export async function importAll(file: BackupFile): Promise<void> {
   const db = getDb();
   const { data } = file;
-  await db.transaction('rw', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.meta], async () => {
+  await db.transaction('rw', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents, db.meta], async () => {
     // 匯入的資料已經包含存款紀錄，不需要再顯示第一次開啟的引導
     await db.meta.put({ key: 'onboarded', value: now() });
-    await Promise.all([db.settings.clear(), db.transactions.clear(), db.taskDone.clear(), db.houses.clear(), db.wishlistItems.clear()]);
+    await Promise.all([db.settings.clear(), db.transactions.clear(), db.taskDone.clear(), db.houses.clear(), db.wishlistItems.clear(), db.lifeEvents.clear()]);
     await db.settings.put(data.settings ?? { id: 'main', ...DEFAULT_SETTINGS, updatedAt: now() });
     await db.transactions.bulkPut(data.transactions);
     await db.taskDone.bulkPut(data.taskDone);
     await db.houses.bulkPut(data.houses);
     await db.wishlistItems.bulkPut(data.wishlistItems);
+    await db.lifeEvents.bulkPut(data.lifeEvents ?? defaultLifeEvents());
   });
 }
 
