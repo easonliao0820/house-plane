@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // 開發模式的「N」小圖示移到右上角，避免蓋住底部分頁列
-  devIndicators: { position: 'top-right' },
+  // 關掉開發模式的「N」小圖示：放右上角會蓋住清單的「新增」按鈕，放下面會蓋住分頁列
+  devIndicators: false,
   // 讓同一個 Wi-Fi 的手機可以連開發伺服器（Mac 的區網 IP 變了要改這裡）
   allowedDevOrigins: ['192.168.137.139'],
   cacheComponents: true,

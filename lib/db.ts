@@ -7,6 +7,8 @@ import { DEFAULT_LIFE_EVENTS, type Account, type LifeEvent, type PlanSettings, t
 
 export interface SettingsRow extends PlanSettings {
   id: 'main';
+  /** 想要的買房月份 'YYYY-MM'（選填，只用來顯示和計畫的差距） */
+  goalMonth?: string;
   updatedAt: string;
 }
 

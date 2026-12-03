@@ -236,17 +236,10 @@
   padding: 24px 18px;
 }
 
-.countdownNum {
-  @include num;
-  margin: $space-2 0;
-  font-size: 64px;
-  font-weight: 800;
-  line-height: 1;
-  color: var(--primary);
-}
-
 .countdownStart {
-  margin-top: 14px;
+  margin-top: 6px;
+  font-size: $fs-body;
+  color: var(--muted);
 
   strong {
     @include num;

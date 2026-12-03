@@ -138,6 +138,26 @@ export function calcNeed(s: PlanSettings): number {
   );
 }
 
+/** 需要的現金明細（計畫設定頁顯示用），加總等於 calcNeed */
+export function needBreakdown(s: PlanSettings) {
+  return [
+    { label: '頭期款', note: `房價 × ${s.downPct}%`, amount: (s.housePrice * 10000 * s.downPct) / 100 },
+    { label: '稅費、仲介、代書', note: `房價 × ${s.feesPct}%`, amount: (s.housePrice * 10000 * s.feesPct) / 100 },
+    { label: '修繕與家具', note: '', amount: s.renovation * 10000 },
+    { label: '緊急預備金', note: '', amount: s.emergency * 10000 },
+  ];
+}
+
+/**
+ * 照計畫達標月份和「想要的買房月份」差幾個月：
+ * 正數＝照計畫會晚這麼多個月，負數＝會提早，0＝剛好。任一個沒有就是 null。
+ */
+export function goalGap(planTarget: YearMonth | null, goalMonth: string | undefined): number | null {
+  if (!planTarget || !goalMonth || !/^\d{4}-(0[1-9]|1[0-2])$/.test(goalMonth)) return null;
+  const goal = parseYearMonth(goalMonth);
+  return planTarget.year * 12 + planTarget.month - (goal.year * 12 + goal.month);
+}
+
 /* ========== 5.3 每月目標表 ========== */
 
 /** 建立每月目標表，算到達標月份 N 為止（最多 240 個月） */
@@ -598,6 +618,8 @@ export interface TimelineMarker {
   passed: boolean;
   /** 是否為終點「上班」 */
   isWork: boolean;
+  /** 從今天所在的月份算，還有幾個月（已開始為 0） */
+  monthsLeft: number;
 }
 
 export interface Timeline {
@@ -608,6 +630,8 @@ export interface Timeline {
   markers: TimelineMarker[];
   /** 標籤共有幾排 */
   rows: number;
+  /** 最近一個還沒開始的事件（都開始了就是「上班」）；倒數用 */
+  next: TimelineMarker;
 }
 
 /** 兩個標籤至少要隔多遠（佔整條的比例），太近就放到上一排 */
@@ -631,6 +655,7 @@ export function lifeTimeline(startMonth: string, start: string, today: string, e
   const span = to - from;
   const posOf = (date: string) => (span <= 0 ? 1 : Math.min(1, Math.max(0, (dayNum(date) - from) / span)));
   const todayNum = dayNum(today);
+  const [ty, tm] = today.split('-').map(Number);
 
   const list = events
     .filter((e) => /^\d{4}-(0[1-9]|1[0-2])$/.test(e.month) && e.month < startMonth)
@@ -650,10 +675,12 @@ export function lifeTimeline(startMonth: string, start: string, today: string, e
       row,
       align: pos < EDGE ? 'start' : pos > 1 - EDGE ? 'end' : 'center',
       passed: todayNum >= dayNum(ymDate(e.month)),
+      monthsLeft: Math.max(0, e.month.year * 12 + e.month.month - (ty * 12 + tm)),
     };
   };
   const workMarker = place(workItem);
   const markers = [...list.map(place), workMarker];
 
-  return { start, progress: posOf(today), markers, rows: rows.length };
+  const next = markers.find((m) => !m.passed) ?? workMarker;
+  return { start, progress: posOf(today), markers, rows: rows.length, next };
 }

@@ -52,7 +52,9 @@ export default function HousesView() {
         <div className={page.skeleton} aria-busy="true" aria-label="讀取中" />
       ) : houses.length === 0 ? (
         <section className={page.empty}>
-          <div className={page.emptyMark}>＋</div>
+          <button type="button" className={page.emptyMark} aria-label="新增看屋筆記" onClick={() => openSheet(null)}>
+            ＋
+          </button>
           看過房子後，按「新增」記下價格、坪數和優缺點，之後比較才不會忘
         </section>
       ) : (

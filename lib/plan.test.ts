@@ -13,6 +13,8 @@ import {
   planTargetMonth,
   validateSettings,
   lifeTimeline,
+  needBreakdown,
+  goalGap,
   homeSummary,
   reachedMilestones,
   forecastTargetMonth,
@@ -362,6 +364,13 @@ describe('上班前的人生時程', () => {
     const t = lifeTimeline('2028-07', '2026-12-01', '2027-09-15', events);
     expect(t.progress).toBeCloseTo((dayDiff('2026-12-01', '2027-09-15')) / 578);
     expect(t.markers.map((m) => m.passed)).toEqual([true, true, false]);
+    expect(t.markers.map((m) => m.monthsLeft)).toEqual([0, 0, 10]);
+    expect(t.next).toMatchObject({ name: '上班', monthsLeft: 10 });
+  });
+
+  it('倒數用最近一個還沒開始的事件', () => {
+    const t = lifeTimeline('2028-07', '2026-12-01', '2027-03-10', events);
+    expect(t.next).toMatchObject({ name: '當兵', monthsLeft: 4 });
   });
 
   it('早於起點的事件放在最左邊；太近的標籤換一排', () => {
@@ -387,3 +396,20 @@ describe('上班前的人生時程', () => {
 function dayDiff(a: string, b: string) {
   return (Date.parse(b) - Date.parse(a)) / 86_400_000;
 }
+
+describe('需要的現金明細、想要的買房月份', () => {
+  it('明細加總等於需要的現金', () => {
+    const rows = needBreakdown(S);
+    expect(rows.map((r) => r.amount)).toEqual([2_200_000, 440_000, 400_000, 260_000]);
+    expect(rows.reduce((a, r) => a + r.amount, 0)).toBe(calcNeed(S));
+  });
+
+  it('照計畫比想要的月份晚／早幾個月', () => {
+    const plan = { year: 2034, month: 8 };
+    expect(goalGap(plan, '2033-08')).toBe(12);
+    expect(goalGap(plan, '2034-10')).toBe(-2);
+    expect(goalGap(plan, '2034-08')).toBe(0);
+    expect(goalGap(plan, '')).toBeNull();
+    expect(goalGap(null, '2034-08')).toBeNull();
+  });
+});

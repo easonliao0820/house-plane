@@ -108,7 +108,9 @@ export default function WishList({ onEdit }: { onEdit: (w: WishlistItemRow | nul
 
       {groups.length === 0 ? (
         <section className={page.empty}>
-          <div className={page.emptyMark}>＋</div>
+          <button type="button" className={page.emptyMark} aria-label="新增想放的東西" onClick={() => onEdit(null)}>
+            ＋
+          </button>
           {wishes.length === 0 ? '想像一下未來的家，先放進第一樣東西吧' : '這個篩選沒有東西'}
         </section>
       ) : (

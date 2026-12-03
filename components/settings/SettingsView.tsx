@@ -8,7 +8,8 @@ import page from '@/components/ui/Page.module.scss';
 import form from '@/components/record/RecordSheet.module.scss';
 import { fmt } from '@/lib/format';
 import { useSettings } from '@/lib/hooks';
-import { DEFAULT_SETTINGS, calcNeed, planTargetMonth, validateSettings, type PlanSettings, type YearMonth } from '@/lib/plan';
+import type { SettingsRow } from '@/lib/db';
+import { DEFAULT_SETTINGS, calcNeed, goalGap, needBreakdown, planTargetMonth, validateSettings, type PlanSettings, type YearMonth } from '@/lib/plan';
 import { resetSettings, updateSettings } from '@/lib/repo';
 import { useToday } from '@/lib/useToday';
 import LifeEventsEditor from './LifeEventsEditor';
@@ -78,26 +79,29 @@ export default function SettingsView() {
   return <SettingsForm key={settings.updatedAt} settings={settings} />;
 }
 
-function SettingsForm({ settings }: { settings: PlanSettings }) {
+function SettingsForm({ settings }: { settings: SettingsRow }) {
   const fx = useFx();
   const today = useToday();
   const [draft, setDraft] = useState<Draft>(() => toDraft(settings));
   const [confirmReset, setConfirmReset] = useState(false);
+  const savedGoal = settings.goalMonth ?? '';
+  const [goalMonth, setGoalMonth] = useState(savedGoal);
 
   const next = useMemo(() => fromDraft(draft), [draft]);
   const errors = useMemo(() => validateSettings(next), [next]);
   const valid = Object.keys(errors).length === 0;
-  const dirty = JSON.stringify(toDraft(settings)) !== JSON.stringify(draft);
+  const dirty = JSON.stringify(toDraft(settings)) !== JSON.stringify(draft) || goalMonth !== savedGoal;
 
   const before = useMemo(() => planTargetMonth(settings), [settings]);
   const after = useMemo(() => (valid ? planTargetMonth(next) : null), [valid, next]);
+  const gap = goalGap(after, goalMonth);
   const diff = ymNum(after) !== null && ymNum(before) !== null ? ymNum(after)! - ymNum(before)! : null;
 
   const set = (key: keyof PlanSettings, value: string) => setDraft((d) => ({ ...d, [key]: value }));
 
   const save = async () => {
     if (!valid) return;
-    await updateSettings(next);
+    await updateSettings({ ...next, goalMonth });
     fx.toast(diff ? `已儲存，達標月份變成 ${ymText(after)}` : '已儲存');
   };
 
@@ -114,14 +118,56 @@ function SettingsForm({ settings }: { settings: PlanSettings }) {
         </div>
       </header>
 
-      <section className={`${page.card} ${page.reveal} ${styles.summary}`} style={{ '--i': 1 } as React.CSSProperties}>
-        <div>
-          <p className={page.caption}>需要的現金</p>
-          <p className={styles.big}>{valid ? fmt(calcNeed(next)) : '—'}</p>
+      <section className={`${page.card} ${page.reveal} ${styles.summaryCard}`} style={{ '--i': 1 } as React.CSSProperties}>
+        <div className={styles.summary}>
+          <div>
+            <p className={page.caption}>需要的現金</p>
+            <p className={styles.big}>{valid ? fmt(calcNeed(next)) : '—'}</p>
+          </div>
+          <div>
+            <p className={page.caption}>照計畫達標</p>
+            <p className={styles.big}>{valid ? ymText(after) : '—'}</p>
+          </div>
         </div>
-        <div>
-          <p className={page.caption}>照計畫達標</p>
-          <p className={styles.big}>{valid ? ymText(after) : '—'}</p>
+
+        {/* 需要的現金怎麼算：房價只要準備頭期款與稅費，其餘跟銀行貸款 */}
+        {valid && (
+          <ul className={styles.breakdown} aria-label="需要的現金明細">
+            {needBreakdown(next).map((r) => (
+              <li key={r.label}>
+                <span>
+                  {r.label}
+                  {r.note && <small>{r.note}</small>}
+                </span>
+                <b>{fmt(r.amount)}</b>
+              </li>
+            ))}
+            <li className={styles.breakdownNote}>房價 {fmt(next.housePrice)} 萬，其餘 {fmt(100 - next.downPct)}% 跟銀行貸款</li>
+          </ul>
+        )}
+
+        <div className={styles.goal}>
+          <label htmlFor="set-goalMonth" className={styles.label}>
+            想要的買房月份
+          </label>
+          <input
+            id="set-goalMonth"
+            type="month"
+            className={`${form.input} ${styles.input}`}
+            value={goalMonth}
+            onChange={(e) => setGoalMonth(e.target.value)}
+          />
+          <p className={styles.goalText}>
+            {gap === null ? (
+              '選填。填了會顯示照計畫會提早或晚幾個月'
+            ) : gap === 0 ? (
+              <span className={styles.posText}>照計畫剛好在這個月達標</span>
+            ) : gap > 0 ? (
+              <span className={styles.negText}>照計畫會晚 {gap} 個月，可以試著調高存款或降低房價</span>
+            ) : (
+              <span className={styles.posText}>照計畫會提早 {-gap} 個月</span>
+            )}
+          </p>
         </div>
       </section>
 

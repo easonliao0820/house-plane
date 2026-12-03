@@ -7,7 +7,7 @@ import TxRow from '@/components/record/TxRow';
 import { useOpenRecordSheet } from '@/components/shell/RecordSheetContext';
 import { fmt, ymOf } from '@/lib/format';
 import { useLifeEvents, useSettings, useTimelineStart, useTransactions } from '@/lib/hooks';
-import { crossedMilestones, homeSummary, parseYearMonth, reachedMilestones, type HomeSummary } from '@/lib/plan';
+import { crossedMilestones, homeSummary, reachedMilestones, type HomeSummary } from '@/lib/plan';
 import { easeOutBack, useAnimatedNumber } from '@/lib/useAnimatedNumber';
 import { useToday } from '@/lib/useToday';
 import InstallHint from './InstallHint';
@@ -72,8 +72,6 @@ export default function HomeView() {
 
   if (!summary || !settings || !txs || !today) return <HomeSkeleton />;
 
-  const start = parseYearMonth(settings.startMonth);
-
   return (
     <div className={styles.stack}>
       <header className={`${styles.head} ${styles.reveal}`} style={{ '--i': 0 } as React.CSSProperties}>
@@ -108,14 +106,8 @@ export default function HomeView() {
           {lifeEvents && timelineStart !== undefined && (
             <LifeTimeline startMonth={settings.startMonth} start={timelineStart ?? today} today={today} events={lifeEvents} />
           )}
-          <p className={styles.muted}>距離開始上班還有</p>
-          <p className={styles.countdownNum}>{summary.monthsUntilStart}</p>
-          <p className={styles.muted}>
-            個月（{start.year} 年 {start.month} 月）
-          </p>
           <p className={styles.countdownStart}>
-            目前存款 <strong>NT$ {fmt(summary.balances.total)}</strong>
-            <span className={styles.caption}> / 上班時的目標 {fmt(settings.startBalance)}</span>
+            目前存款 <strong>NT$ {fmt(summary.balances.total)}</strong> / 上班時的目標 {fmt(settings.startBalance)}
           </p>
         </section>
       )}

@@ -15,8 +15,8 @@ $row: 34px;
 .stage {
   position: relative;
   height: calc(#{$track + $man} + var(--rows) * #{$row});
-  // 左右留一點空間，火柴人與邊緣的標籤才不會貼邊
-  margin: 0 14px 0 4px;
+  // 左邊留給火柴人；右邊留一點空間，邊緣的標籤才不會貼邊
+  margin: 0 12px 0 30px;
 }
 
 /* ===== 進度條 ===== */
@@ -130,7 +130,7 @@ $row: 34px;
   }
 }
 
-// 終點「上班」：標籤在火柴人頭上，用主色
+// 終點「上班」用主色
 .work .label b {
   color: var(--primary-ink);
   font-size: 14px;
@@ -139,7 +139,7 @@ $row: 34px;
 /* ===== 火柴人 ===== */
 .man {
   position: absolute;
-  right: -10px;
+  left: -30px;
   bottom: $track - 1px;
   width: 24px;
   height: 36px;
@@ -211,10 +211,50 @@ $row: 34px;
   }
 }
 
-.from {
-  margin-top: 10px;
+/* ===== 進度條下方：還有幾個月 ===== */
+.below {
+  position: relative;
+  height: calc(var(--rows) * 18px + 4px);
+  margin: 6px 12px 0 30px;
+}
+
+.left {
+  @include num;
+  position: absolute;
+  top: calc(var(--row) * 18px);
+  left: calc(var(--pos) * 100%);
   font-size: 12px;
+  line-height: 18px;
   color: var(--muted);
+  white-space: nowrap;
+  transform: translateX(-50%);
+
+  &.start {
+    transform: none;
+    left: calc(var(--pos) * 100% - 6px);
+  }
+
+  &.end {
+    transform: translateX(-100%);
+    left: calc(var(--pos) * 100% + 10px);
+  }
+}
+
+/* ===== 倒數：和下面的存款同樣大小 ===== */
+.countdown {
+  margin-top: $space-3;
+  font-size: $fs-body;
+  text-align: center;
+
+  b {
+    font-weight: 700;
+    color: var(--primary-ink);
+  }
+}
+
+.num {
+  @include num;
+  margin: 0 2px;
 }
 
 // 減少動態效果：火柴人停下來（不然動畫時間被縮成 0.01ms 會一直閃）
