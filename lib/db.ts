@@ -2,6 +2,7 @@
 // 元件不要直接用這個檔案，請透過 lib/repo.ts 或 lib/hooks.ts。
 import Dexie, { type EntityTable } from 'dexie';
 import { DEFAULT_LIFE_EVENTS, type Account, type LifeEvent, type PlanSettings, type TransactionType } from './plan';
+import { TASK_PHASES, type TaskItem } from './tasks';
 
 /* ========== 資料表型別 ========== */
 
@@ -35,6 +36,18 @@ export interface TaskDoneRow {
   taskId: string;
   doneAt: string;
 }
+
+/** 待辦清單的一個階段（項目直接放在階段裡，排序就是陣列順序） */
+export interface TaskPhaseRow {
+  id: string;
+  title: string;
+  /** 階段的排列順序（小的在前） */
+  order: number;
+  tasks: TaskItem[];
+}
+
+export const defaultTaskPhases = (): TaskPhaseRow[] =>
+  TASK_PHASES.map((p, i) => ({ id: p.id, title: p.title, order: i, tasks: p.tasks.map((t) => ({ ...t })) }));
 
 export interface HouseRow {
   id: string;
@@ -120,6 +133,7 @@ export class AppDB extends Dexie {
   meta!: EntityTable<MetaRow, 'key'>;
   lifeEvents!: EntityTable<LifeEventRow, 'id'>;
   holdings!: EntityTable<HoldingRow, 'code'>;
+  taskPhases!: EntityTable<TaskPhaseRow, 'id'>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -170,9 +184,18 @@ export class AppDB extends Dexie {
     // 第 4 版：新增「我的 ETF」持股資料表（不需要搬資料）
     this.version(4).stores({ ...stores, lifeEvents: 'id, month', holdings: 'code' });
 
-    // 全新的資料庫（不會跑 upgrade）也放入預設事件
+    // 第 5 版：待辦清單從程式碼搬進資料庫（可以自己編輯）。
+    // 預設項目的 id 和舊版一樣，已經打勾的狀態不會不見
+    this.version(5)
+      .stores({ ...stores, lifeEvents: 'id, month', holdings: 'code', taskPhases: 'id, order' })
+      .upgrade(async (tx) => {
+        await tx.table<TaskPhaseRow, string>('taskPhases').bulkPut(defaultTaskPhases());
+      });
+
+    // 全新的資料庫（不會跑 upgrade）也放入預設事件與待辦
     this.on('populate', async (tx) => {
       await tx.table<LifeEventRow, string>('lifeEvents').bulkPut(defaultLifeEvents());
+      await tx.table<TaskPhaseRow, string>('taskPhases').bulkPut(defaultTaskPhases());
     });
   }
 }

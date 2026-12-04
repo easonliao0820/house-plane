@@ -33,7 +33,17 @@ import {
   deleteHolding,
   syncEtfMarketValue,
   buyEtf,
+  addTaskPhase,
+  renameTaskPhase,
+  deleteTaskPhase,
+  moveTaskPhase,
+  addTask,
+  updateTask,
+  deleteTask,
+  moveTask,
+  getTaskPhases,
 } from './repo';
+import { TASK_PHASES } from './tasks';
 
 beforeEach(async () => {
   await resetDbForTest();
@@ -336,5 +346,91 @@ describe('記一筆：買 ETF', () => {
     await expect(buyEtf({ code: '0050', shares: 0, amount: 100, date: '2026-12-03' })).rejects.toThrow(ValidationError);
     await expect(buyEtf({ code: '0050', shares: 1, amount: 0, date: '2026-12-03' })).rejects.toThrow(ValidationError);
     expect(await getDb().holdings.count()).toBe(0);
+  });
+});
+
+describe('待辦清單可以編輯（第 5 版）', () => {
+  it('全新的資料庫放入預設清單（通用版文字）', async () => {
+    const phases = await getTaskPhases();
+    expect(phases.map((p) => p.id)).toEqual(TASK_PHASES.map((p) => p.id));
+    const texts = phases.flatMap((p) => p.tasks.map((t) => t.text)).join('');
+    expect(texts).not.toMatch(/三重|汐止/);
+  });
+
+  it('從第 4 版升級：搬入預設清單，已勾選的狀態還在', async () => {
+    const name = 'upgrade-test-v4';
+    const old = new Dexie(name);
+    old.version(4).stores({ settings: 'id', transactions: 'id, date, type', taskDone: 'taskId', houses: 'id, createdAt', wishlistItems: 'id, room, priority, createdAt', meta: 'key', lifeEvents: 'id, month', holdings: 'code' });
+    await old.open();
+    await old.table('taskDone').put({ taskId: 'y1-2', doneAt: '2026-12-01T00:00:00Z' });
+    old.close();
+    const db = new AppDB(name);
+    expect(await db.taskPhases.count()).toBe(TASK_PHASES.length);
+    expect((await db.taskPhases.get('y1'))?.tasks[1].id).toBe('y1-2');
+    expect(await db.taskDone.get('y1-2')).toBeTruthy();
+    await db.delete();
+  });
+
+  it('階段：新增放最後、改名、檢查字數', async () => {
+    const p = await addTaskPhase('  上班第 6 年 ');
+    expect(p.title).toBe('上班第 6 年');
+    expect((await getTaskPhases()).at(-1)?.id).toBe(p.id);
+    await renameTaskPhase(p.id, '第六年');
+    expect((await getDb().taskPhases.get(p.id))?.title).toBe('第六年');
+    await expect(addTaskPhase(' ')).rejects.toThrow('請輸入階段名稱');
+    await expect(addTaskPhase('一二三四五六七八九十一二三')).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('階段：上下移動，第一個不能再往上', async () => {
+    await moveTaskPhase('army', -1);
+    expect((await getTaskPhases()).slice(0, 2).map((p) => p.id)).toEqual(['army', 'grad']);
+    await moveTaskPhase('army', -1);
+    expect((await getTaskPhases())[0].id).toBe('army');
+    expect((await getTaskPhases()).map((p) => p.order)).toEqual(TASK_PHASES.map((_, i) => i));
+  });
+
+  it('刪除階段：裡面項目的勾選狀態一起刪掉', async () => {
+    await setTaskDone('grad-1', true);
+    await setTaskDone('y1-1', true);
+    await deleteTaskPhase('grad');
+    expect(await getDb().taskPhases.get('grad')).toBeUndefined();
+    expect(await getDb().taskDone.get('grad-1')).toBeUndefined();
+    expect(await getDb().taskDone.get('y1-1')).toBeTruthy();
+  });
+
+  it('項目：新增、改字、移動、刪除', async () => {
+    const after = await addTask('grad', '學會記帳');
+    const id = after.tasks.at(-1)!.id;
+    expect(after.tasks).toHaveLength(4);
+    await updateTask('grad', id, '每月看一次信用報告');
+    await moveTask('grad', id, -1);
+    let grad = await getDb().taskPhases.get('grad');
+    expect(grad?.tasks.map((t) => t.text)[2]).toBe('每月看一次信用報告');
+    await setTaskDone(id, true);
+    await deleteTask('grad', id);
+    grad = await getDb().taskPhases.get('grad');
+    expect(grad?.tasks).toHaveLength(3);
+    expect(await getDb().taskDone.get(id)).toBeUndefined();
+    await expect(addTask('grad', '')).rejects.toThrow('請輸入待辦內容');
+    await expect(updateTask('grad', 'nope', '文字')).rejects.toThrow('找不到這個項目');
+  });
+
+  it('匯出／匯入包含待辦清單；舊備份檔沒有時用預設清單', async () => {
+    await addTask('grad', '自己加的');
+    const file = await exportAll();
+    expect(file.data.taskPhases?.[0].tasks).toHaveLength(4);
+    await deleteTaskPhase('grad');
+    await importAll(parseBackup(JSON.stringify(file)).file);
+    expect((await getDb().taskPhases.get('grad'))?.tasks.at(-1)?.text).toBe('自己加的');
+
+    const oldData = { ...file.data } as Record<string, unknown>;
+    delete oldData.taskPhases;
+    await addTaskPhase('多的');
+    await importAll(parseBackup(JSON.stringify({ ...file, data: oldData })).file);
+    expect(await getDb().taskPhases.count()).toBe(TASK_PHASES.length);
+    expect((await getDb().taskPhases.get('grad'))?.tasks).toHaveLength(3);
+
+    const bad = { ...file, data: { ...file.data, taskPhases: [{ id: 'x', title: 1 }] } };
+    expect(() => parseBackup(JSON.stringify(bad))).toThrow('待辦清單');
   });
 });

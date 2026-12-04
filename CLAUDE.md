@@ -249,15 +249,15 @@ wishRatio = wishTotal / furnitureBudget
 
 ## 7. 預設待辦清單
 
-存在程式碼裡（`lib/tasks.ts`），使用者的完成狀態存在本機資料庫（`taskDone`）。
+預設清單寫在 `lib/tasks.ts`（通用版，不寫死地區或金額），第一次開啟或升級時複製到本機資料庫（`taskPhases`），之後使用者可以在「清單 → 待辦 → 編輯」新增、改名、刪除（要確認）、上下移動階段與項目；完成狀態存在 `taskDone`。預設項目的 id 固定（例如 `y1-2`），「目前」階段依 `currentPhaseId` 對應預設階段的 id。
 
 - **現在到畢業**：辦一張信用卡，每月小額消費並全額準時繳清｜不分期、不預借現金、不辦信貸｜實習期間每月先存一部分，練習自動轉帳
-- **服役一年**：退伍時存到約 19 萬元（含實習存下的錢）｜入伍訓練通過，領到專業加給｜開一個頭期款專用帳戶
+- **服役一年**：退伍時存到上班時的存款目標（含實習存下的錢）｜確認服役期間的薪水，每月固定存一部分｜開一個頭期款專用帳戶
 - **上班第 1 年**：設定好薪轉帳戶（確認公司指定哪家銀行）｜發薪日自動轉帳到頭期款帳戶｜設定 ETF 定期定額｜問清楚調薪月份、年終月數、員工持股信託
-- **上班第 2–3 年**：每年加薪後調高自動轉帳金額｜帶著專案成果找主管談調薪｜每季看一次三重、汐止的實價登錄
+- **上班第 2–3 年**：每年加薪後調高自動轉帳金額｜帶著專案成果找主管談調薪｜每季看一次想買區域的實價登錄
 - **上班第 4–5 年**：假日開始看屋，記在看屋筆記｜ETF 開始分批賣出｜請薪轉銀行試算可貸額度與利率
 - **買房前一年**：頭期款全部換成現金｜查有沒有新的首購優惠貸款｜鎖定 2～3 間比價後出價｜簽約走履約保證，買後保留預備金
-- **看屋檢查**：走路 10 分鐘內到捷運或台鐵｜有電梯、有管理｜格局方正，每個房間都有窗｜沒有漏水、壁癌｜不是海砂屋、輻射屋、凶宅｜問清楚水電管線狀況｜汐止要查是否淹過水｜白天晚上各去一次，實際通勤一趟
+- **看屋檢查**：走路 10 分鐘內到捷運或火車站｜有電梯、有管理｜格局方正，每個房間都有窗｜沒有漏水、壁癌｜不是海砂屋、輻射屋、凶宅｜問清楚水電管線狀況｜查清楚這一區有沒有淹過水｜白天晚上各去一次，實際通勤一趟
 
 ## 8. 本機資料表（IndexedDB，Dexie）
 
@@ -266,6 +266,7 @@ wishRatio = wishTotal / furnitureBudget
 - `settings`：`id`（固定 `'main'`）、第 5.1 節所有欄位、`updatedAt`
 - `transactions`：`id`、`date`、`type`（`deposit` / `withdraw` / `etf_adjust` / `balance_adjust`）、`account`（`cash` / `etf`；`etf_adjust` 固定 `etf`、`balance_adjust` 固定 `cash`）、`amount`（整數，元；提領存正數、計算時轉負；兩種調整存差額，可正可負）、`note`、`createdAt`
 - `taskDone`：`taskId`（PK）、`doneAt`
+- `taskPhases`：`id`（PK）、`title`（最多 12 字）、`order`、`tasks`（`{ id, text }[]`，陣列順序就是顯示順序，內容最多 60 字）。刪除階段或項目時一併刪掉對應的 `taskDone`。
 - `houses`：`id`、`name`、`area`、`visitDate`、`priceWan`、`ping`、`age`、`floor`、`score`、`pros`、`cons`、`createdAt`
 - `wishlistItems`：`id`、`name`、`room`（`living` / `bedroom` / `kitchen` / `bathroom` / `balcony` / `other`）、`price`（整數，元，可空）、`priority`（`must` / `want` / `dream`）、`url`、`note`、`bought`（布林）、`boughtAt`、`createdAt`
 - `lifeEvents`：`id`、`name`、`month`（`YYYY-MM`）、`createdAt`。「規劃」裡的人生事件（實習、當兵、碩士…），顯示在首頁倒數進度條；預設實習 2027-02、當兵 2027-07。最後的「上班」節點用 `startMonth`，名稱存在 `settings.workName`（選填，預設「上班」），兩者都在計畫設定按「儲存」才生效。
@@ -275,7 +276,7 @@ wishRatio = wishTotal / furnitureBudget
 
 資料庫版本：第 2 版起實際總額不加 `startBalance`。從第 1 版升級時，如果已有紀錄，自動補一筆金額 = `startBalance` 的「校正存款」（日期 = 最早一筆紀錄），總額不會改變。
 
-第 3 版新增 `lifeEvents`（升級與全新資料庫都放入預設事件）；第 4 版新增 `holdings`。舊備份檔沒有這兩個欄位時，匯入改用預設事件、沒有持股。
+第 3 版新增 `lifeEvents`（升級與全新資料庫都放入預設事件）；第 4 版新增 `holdings`；第 5 版新增 `taskPhases`（升級與全新資料庫都放入預設清單，舊的勾選狀態保留）。舊備份檔沒有這些欄位時，匯入改用預設事件、沒有持股、預設待辦清單。
 
 第一次開啟時，如果沒有 `settings`，自動用預設值建立一筆。資料表結構有變動時，用 Dexie 的 `version().upgrade()` 遷移，不能讓舊資料消失。
 

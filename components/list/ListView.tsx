@@ -25,8 +25,11 @@ export default function ListView() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<WishlistItemRow | null>(null);
   const [formKey, setFormKey] = useState(0);
+  // 待辦的編輯模式（切換到願望清單時關掉）
+  const [editingTodo, setEditingTodo] = useState(false);
 
   const switchTab = (t: Tab) => {
+    setEditingTodo(false);
     sessionStorage.setItem(TAB_KEY, t);
     window.dispatchEvent(new Event(TAB_KEY));
   };
@@ -43,6 +46,16 @@ export default function ListView() {
           <p className={page.eyebrow}>{tab === 'todo' ? '一步一步來' : '未來的家裡要放什麼'}</p>
           <h1 className={page.title}>清單</h1>
         </div>
+        {tab === 'todo' && (
+          <button
+            type="button"
+            className={editingTodo ? page.addBtn : `${page.addBtn} ${styles.editBtn}`}
+            aria-pressed={editingTodo}
+            onClick={() => setEditingTodo((v) => !v)}
+          >
+            {editingTodo ? '完成' : '編輯'}
+          </button>
+        )}
         {tab === 'wish' && (
           <button type="button" className={`${page.addBtn} ${styles.popIn}`} onClick={() => openWish(null)}>
             <IconPlus />
@@ -63,7 +76,7 @@ export default function ListView() {
       />
 
       {/* key 讓切換時重新播放進場動畫 */}
-      <div key={tab}>{tab === 'todo' ? <TodoList /> : <WishList onEdit={openWish} />}</div>
+      <div key={tab}>{tab === 'todo' ? <TodoList editing={editingTodo} /> : <WishList onEdit={openWish} />}</div>
 
       <WishSheet item={editing} open={sheetOpen} onClose={() => setSheetOpen(false)} formKey={formKey} />
     </div>

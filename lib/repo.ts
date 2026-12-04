@@ -4,16 +4,19 @@ import {
   PRIORITIES,
   ROOMS,
   defaultLifeEvents,
+  defaultTaskPhases,
   getDb,
   type HoldingRow,
   type HouseRow,
   type LifeEventRow,
   type SettingsRow,
   type TaskDoneRow,
+  type TaskPhaseRow,
   type TransactionRow,
   type WishlistItemRow,
 } from './db';
 import { DEFAULT_SETTINGS, calcBalances, etfAutoAdjustAmount, holdingsValue, type PlanSettings } from './plan';
+import { PHASE_TITLE_MAX, TASK_TEXT_MAX, moveItem } from './tasks';
 import { isStockCode, type StockPrices } from './twse';
 
 const now = () => new Date().toISOString();
@@ -176,6 +179,102 @@ export async function setTaskDone(taskId: string, done: boolean): Promise<void> 
   const db = getDb();
   if (done) await db.taskDone.put({ taskId, doneAt: now() });
   else await db.taskDone.delete(taskId);
+}
+
+/* ----- 編輯待辦清單（4.4）：階段與項目都可以新增、改名、刪除、排序 ----- */
+
+function checkPhaseTitle(title: string): string {
+  const t = title.trim();
+  if (!t) throw new ValidationError('請輸入階段名稱');
+  if ([...t].length > PHASE_TITLE_MAX) throw new ValidationError(`階段名稱最多 ${PHASE_TITLE_MAX} 個字`);
+  return t;
+}
+
+function checkTaskText(text: string): string {
+  const t = text.trim();
+  if (!t) throw new ValidationError('請輸入待辦內容');
+  if ([...t].length > TASK_TEXT_MAX) throw new ValidationError(`待辦內容最多 ${TASK_TEXT_MAX} 個字`);
+  return t;
+}
+
+/** 依順序取得所有階段 */
+export async function getTaskPhases(): Promise<TaskPhaseRow[]> {
+  return getDb().taskPhases.orderBy('order').toArray();
+}
+
+/** 修改一個階段（在交易裡讀出、改、寫回） */
+async function editPhase(phaseId: string, fn: (p: TaskPhaseRow) => TaskPhaseRow): Promise<TaskPhaseRow> {
+  const db = getDb();
+  return db.transaction('rw', db.taskPhases, async () => {
+    const p = await db.taskPhases.get(phaseId);
+    if (!p) throw new ValidationError('找不到這個階段');
+    const next = fn(p);
+    await db.taskPhases.put(next);
+    return next;
+  });
+}
+
+export async function addTaskPhase(title: string): Promise<TaskPhaseRow> {
+  const t = checkPhaseTitle(title);
+  const db = getDb();
+  return db.transaction('rw', db.taskPhases, async () => {
+    const last = await db.taskPhases.orderBy('order').last();
+    const row: TaskPhaseRow = { id: newId(), title: t, order: (last?.order ?? -1) + 1, tasks: [] };
+    await db.taskPhases.add(row);
+    return row;
+  });
+}
+
+export async function renameTaskPhase(phaseId: string, title: string): Promise<TaskPhaseRow> {
+  const t = checkPhaseTitle(title);
+  return editPhase(phaseId, (p) => ({ ...p, title: t }));
+}
+
+/** 刪除階段，連同裡面項目的勾選狀態 */
+export async function deleteTaskPhase(phaseId: string): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', [db.taskPhases, db.taskDone], async () => {
+    const p = await db.taskPhases.get(phaseId);
+    if (!p) return;
+    await db.taskDone.bulkDelete(p.tasks.map((t) => t.id));
+    await db.taskPhases.delete(phaseId);
+  });
+}
+
+/** 階段往上（-1）或往下（+1）移一格；移動後重新編號 0, 1, 2… */
+export async function moveTaskPhase(phaseId: string, dir: -1 | 1): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.taskPhases, async () => {
+    const list = await db.taskPhases.orderBy('order').toArray();
+    const moved = moveItem(list, list.findIndex((p) => p.id === phaseId), dir);
+    await db.taskPhases.bulkPut(moved.map((p, i) => ({ ...p, order: i })));
+  });
+}
+
+export async function addTask(phaseId: string, text: string): Promise<TaskPhaseRow> {
+  const t = checkTaskText(text);
+  return editPhase(phaseId, (p) => ({ ...p, tasks: [...p.tasks, { id: newId(), text: t }] }));
+}
+
+export async function updateTask(phaseId: string, taskId: string, text: string): Promise<TaskPhaseRow> {
+  const t = checkTaskText(text);
+  return editPhase(phaseId, (p) => {
+    if (!p.tasks.some((x) => x.id === taskId)) throw new ValidationError('找不到這個項目');
+    return { ...p, tasks: p.tasks.map((x) => (x.id === taskId ? { ...x, text: t } : x)) };
+  });
+}
+
+/** 刪除項目，連同勾選狀態 */
+export async function deleteTask(phaseId: string, taskId: string): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', [db.taskPhases, db.taskDone], async () => {
+    await editPhase(phaseId, (p) => ({ ...p, tasks: p.tasks.filter((x) => x.id !== taskId) }));
+    await db.taskDone.delete(taskId);
+  });
+}
+
+export async function moveTask(phaseId: string, taskId: string, dir: -1 | 1): Promise<void> {
+  await editPhase(phaseId, (p) => ({ ...p, tasks: moveItem(p.tasks, p.tasks.findIndex((x) => x.id === taskId), dir) }));
 }
 
 /* ========== 願望清單 ========== */
@@ -371,7 +470,7 @@ export async function syncEtfMarketValue(prices: StockPrices, today: string): Pr
 /* ========== 匯出／匯入（4.5） ========== */
 
 export const BACKUP_APP = 'first-home-savings';
-// 備份檔格式沒變（只多了 balance_adjust 類型、lifeEvents、holdings），舊備份檔可以直接匯入
+// 備份檔格式沒變（只多了 balance_adjust 類型、lifeEvents、holdings、taskPhases），舊備份檔可以直接匯入
 export const BACKUP_VERSION = 1;
 
 export interface BackupData {
@@ -384,6 +483,8 @@ export interface BackupData {
   lifeEvents?: LifeEventRow[];
   /** 我的 ETF 持股；舊備份檔沒有這個欄位 */
   holdings?: HoldingRow[];
+  /** 待辦清單（可編輯）；舊備份檔沒有這個欄位，匯入時改用預設清單 */
+  taskPhases?: TaskPhaseRow[];
 }
 
 export interface BackupFile {
@@ -396,7 +497,7 @@ export interface BackupFile {
 /** 匯出全部資料，並記下這次備份時間 */
 export async function exportAll(): Promise<BackupFile> {
   const db = getDb();
-  const file = await db.transaction('r', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents, db.holdings], async () => ({
+  const file = await db.transaction('r', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents, db.holdings, db.taskPhases], async () => ({
     app: BACKUP_APP,
     version: BACKUP_VERSION,
     exportedAt: now(),
@@ -408,6 +509,7 @@ export async function exportAll(): Promise<BackupFile> {
       wishlistItems: await db.wishlistItems.toArray(),
       lifeEvents: await db.lifeEvents.orderBy('month').toArray(),
       holdings: await db.holdings.toArray(),
+      taskPhases: await db.taskPhases.orderBy('order').toArray(),
     },
   }));
   await db.meta.put({ key: 'lastBackupAt', value: file.exportedAt });
@@ -500,11 +602,19 @@ export function parseBackup(text: string): ParsedBackup {
     isStr(h.code) && isStockCode(h.code) && Number.isInteger(h.shares) && (h.shares as number) > 0,
   ).map((h) => ({ ...h, name: isStr(h.name) ? h.name : h.code, updatedAt: isStr(h.updatedAt) ? h.updatedAt : now() }));
 
+  const taskPhases =
+    d.taskPhases === undefined
+      ? undefined
+      : checkArray<TaskPhaseRow>(d.taskPhases, '待辦清單', (p) =>
+          isStr(p.id) && isStr(p.title) && typeof p.order === 'number' && Array.isArray(p.tasks) &&
+          p.tasks.every((t: unknown) => isObj(t) && isStr(t.id) && isStr(t.text)),
+        ).map((p) => ({ id: p.id, title: p.title, order: p.order, tasks: p.tasks.map((t) => ({ id: t.id, text: t.text })) }));
+
   const file: BackupFile = {
     app: BACKUP_APP,
     version: raw.version,
     exportedAt: isStr(raw.exportedAt) ? raw.exportedAt : '',
-    data: { settings, transactions, taskDone, houses, wishlistItems, ...(lifeEvents ? { lifeEvents } : {}), holdings },
+    data: { settings, transactions, taskDone, houses, wishlistItems, ...(lifeEvents ? { lifeEvents } : {}), holdings, ...(taskPhases ? { taskPhases } : {}) },
   };
   return {
     file,
@@ -522,10 +632,10 @@ export function parseBackup(text: string): ParsedBackup {
 export async function importAll(file: BackupFile): Promise<void> {
   const db = getDb();
   const { data } = file;
-  await db.transaction('rw', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents, db.holdings, db.meta], async () => {
+  await db.transaction('rw', [db.settings, db.transactions, db.taskDone, db.houses, db.wishlistItems, db.lifeEvents, db.holdings, db.taskPhases, db.meta], async () => {
     // 匯入的資料已經包含存款紀錄，不需要再顯示第一次開啟的引導
     await db.meta.put({ key: 'onboarded', value: now() });
-    await Promise.all([db.settings.clear(), db.transactions.clear(), db.taskDone.clear(), db.houses.clear(), db.wishlistItems.clear(), db.lifeEvents.clear(), db.holdings.clear()]);
+    await Promise.all([db.settings.clear(), db.transactions.clear(), db.taskDone.clear(), db.houses.clear(), db.wishlistItems.clear(), db.lifeEvents.clear(), db.holdings.clear(), db.taskPhases.clear()]);
     await db.settings.put(data.settings ?? { id: 'main', ...DEFAULT_SETTINGS, updatedAt: now() });
     await db.transactions.bulkPut(data.transactions);
     await db.taskDone.bulkPut(data.taskDone);
@@ -533,6 +643,7 @@ export async function importAll(file: BackupFile): Promise<void> {
     await db.wishlistItems.bulkPut(data.wishlistItems);
     await db.lifeEvents.bulkPut(data.lifeEvents ?? defaultLifeEvents());
     await db.holdings.bulkPut(data.holdings ?? []);
+    await db.taskPhases.bulkPut(data.taskPhases ?? defaultTaskPhases());
   });
 }
 

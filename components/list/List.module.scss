@@ -413,3 +413,113 @@
     height: 16px;
   }
 }
+
+/* ===== 編輯待辦清單 ===== */
+// 「編輯」按鈕：沒在編輯時用淡色，按下後變成主色的「完成」
+.editBtn {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.editHint {
+  font-size: $fs-caption;
+  color: var(--muted);
+  @include reveal(2);
+}
+
+.editTitle {
+  flex: 1;
+  min-width: 0;
+
+  button {
+    min-height: $tap-min;
+    text-align: left;
+    font-size: $fs-card-title;
+    font-weight: 700;
+    text-decoration: underline dotted var(--line);
+    text-underline-offset: 5px;
+  }
+}
+
+.moveBtns {
+  flex: none;
+  display: flex;
+
+  button {
+    @include press(0.88);
+    display: grid;
+    place-items: center;
+    width: $tap-min;
+    height: $tap-min;
+    border-radius: $radius-control;
+    color: var(--primary-ink);
+
+    &:disabled {
+      color: var(--line);
+      cursor: default;
+    }
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+}
+
+.editRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.editText {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 0;
+  text-align: left;
+  font-size: 15px;
+}
+
+.addRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 52px;
+  border-top: 1px solid var(--line);
+  color: var(--primary-ink);
+  font-size: 15px;
+  font-weight: 600;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.addPhase {
+  @include press(0.96);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 56px;
+  border: 2px dashed var(--line);
+  border-radius: $radius-card;
+  color: var(--primary-ink);
+  font-weight: 700;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.phaseEmpty {
+  padding: 12px 0 8px;
+  border-top: 1px solid var(--line);
+  font-size: $fs-caption;
+  color: var(--muted);
+}

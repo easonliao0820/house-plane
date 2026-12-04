@@ -35,6 +35,11 @@ export function useTaskDone() {
   return useLiveQuery(async () => new Set((await getDb().taskDone.toArray()).map((t) => t.taskId)));
 }
 
+/** 待辦清單的階段（依順序） */
+export function useTaskPhases() {
+  return useLiveQuery(() => getDb().taskPhases.orderBy('order').toArray());
+}
+
 export function useWishlist() {
   return useLiveQuery(() => getDb().wishlistItems.orderBy('createdAt').toArray());
 }

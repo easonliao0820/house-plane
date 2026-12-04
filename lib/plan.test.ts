@@ -32,7 +32,7 @@ import {
   sortHouses,
   type Transaction,
 } from './plan';
-import { currentPhaseId } from './tasks';
+import { currentPhaseId, moveItem } from './tasks';
 
 const schedule = buildSchedule(S);
 const row = (i: number) => schedule.rows[i - 1];
@@ -193,6 +193,10 @@ describe('目前所在的待辦階段', () => {
     expect(currentPhaseId(21, 74)).toBe('y23');
     expect(currentPhaseId(50, 74)).toBe('y45');
     expect(currentPhaseId(63, 74)).toBe('pre');
+    // 清單排序：往上／往下，超出範圍不動
+    expect(moveItem(['a', 'b', 'c'], 1, -1)).toEqual(['b', 'a', 'c']);
+    expect(moveItem(['a', 'b', 'c'], 2, 1)).toEqual(['a', 'b', 'c']);
+    expect(moveItem(['a', 'b', 'c'], -1, 1)).toEqual(['a', 'b', 'c']);
   });
 });
 
