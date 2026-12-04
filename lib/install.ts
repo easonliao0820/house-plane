@@ -21,6 +21,8 @@ const notify = () => window.dispatchEvent(new Event(EVENT));
 
 /** 越早開始聽越好（事件可能在首頁出現前就觸發），由 <AppInit> 呼叫 */
 export function listenForInstall() {
+  // 開發模式：網址加 ?noinstall=1 可以略過「先加到主畫面」（用手機模擬器測試時用）
+  if (process.env.NODE_ENV !== 'production' && new URLSearchParams(location.search).has('noinstall')) bypassInstallGate();
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault(); // 先不要跳出瀏覽器預設的提示，改用我們自己的卡片
     deferred = e as BeforeInstallPromptEvent;
@@ -35,8 +37,13 @@ export function listenForInstall() {
 
 export type InstallMode = 'standalone' | 'ios' | 'prompt' | 'none';
 
+/** 真的是從主畫面的圖示打開 */
+function openedFromHomeScreen() {
+  return window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+}
+
 function isStandalone() {
-  return installed || window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  return installed || openedFromHomeScreen();
 }
 
 function isIOS() {
@@ -116,4 +123,51 @@ export function registerServiceWorker() {
     .catch(() => {
       // 不支援（例如非 https 的網址）就算了，不影響使用
     });
+}
+
+/* ===== 手機一定要先加到主畫面（電腦不限制） ===== */
+
+const GATE_KEY = 'install-gate-bypass';
+
+/**
+ * - open：可以使用（從主畫面打開、電腦、或這次選擇先在瀏覽器裡用）
+ * - ios：iPhone／iPad，教「分享 → 加入主畫面」
+ * - android-prompt：Android，可以直接按按鈕安裝；android：沒有安裝視窗，教「⋮ → 加到主畫面」
+ * - installed：剛裝好，請從主畫面的圖示打開
+ * - inapp：LINE、Facebook 等 App 裡的瀏覽器，不能加到主畫面，請改用 Safari／Chrome
+ */
+export type GateMode = 'open' | 'ios' | 'android' | 'android-prompt' | 'installed' | 'inapp';
+
+function bypassed() {
+  try {
+    return sessionStorage.getItem(GATE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function readGate(): GateMode {
+  if (openedFromHomeScreen() || bypassed()) return 'open';
+  const ua = navigator.userAgent;
+  const ios = isIOS();
+  if (!ios && !/Android/i.test(ua)) return 'open';
+  if (/Line\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(ua)) return 'inapp';
+  if (installed) return 'installed';
+  if (ios) return 'ios';
+  return deferred ? 'android-prompt' : 'android';
+}
+
+/** 要不要擋住 app、顯示加到主畫面的教學；伺服器端先不擋 */
+export function useInstallGate(): GateMode {
+  return useSyncExternalStore(subscribe, readGate, () => 'open');
+}
+
+/** 這次先在瀏覽器裡使用（只限這個分頁；例如要先把瀏覽器裡的資料匯出） */
+export function bypassInstallGate() {
+  try {
+    sessionStorage.setItem(GATE_KEY, '1');
+  } catch {
+    // 存不了就算了
+  }
+  notify();
 }

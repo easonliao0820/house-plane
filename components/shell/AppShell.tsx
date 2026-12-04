@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom';
 import FxProvider from '@/components/fx/FxProvider';
 import { IconCheckSquare, IconHome, IconList, IconMore, IconPlus } from '@/components/icons';
 import FirstRunSurvey from '@/components/survey/FirstRunSurvey';
+import InstallGate from '@/components/install/InstallGate';
 import RecordSheet from '@/components/record/RecordSheet';
 import { useBackupStatus } from '@/lib/hooks';
 import { RecordSheetContext } from './RecordSheetContext';
@@ -111,6 +112,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
       <RecordSheet open={sheetOpen} onClose={closeSheet} inputRef={amountRef} />
       <FirstRunSurvey />
+      <InstallGate />
     </FxProvider>
   );
 }

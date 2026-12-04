@@ -10,15 +10,13 @@ const allText = (a: SurveyAnswers) => surveyPhases(a).flatMap((p) => p.tasks.map
 
 describe('要問哪些題目', () => {
   it('大學生：問研究所與兵役，不問上班多久', () => {
-    expect(surveyQuestions(ans({ status: 'college' }))).toEqual(['age', 'status', 'master', 'military', 'salary', 'housePrice', 'buyYears', 'area', 'savings']);
+    expect(surveyQuestions(ans({ status: 'college' }))).toEqual(['age', 'status', 'master', 'military', 'salary', 'housePrice', 'buyYears', 'area']);
   });
   it('已經上班：問上班多久，不問研究所與兵役', () => {
-    expect(surveyQuestions(ans({ status: 'working' }))).toEqual(['age', 'status', 'workYears', 'salary', 'housePrice', 'buyYears', 'area', 'savings']);
+    expect(surveyQuestions(ans({ status: 'working' }))).toEqual(['age', 'status', 'workYears', 'salary', 'housePrice', 'buyYears', 'area']);
   });
-  it('服役中：不問兵役；重新填問卷可以不問存款', () => {
-    const q = surveyQuestions(ans({ status: 'serving' }), { savings: false });
-    expect(q).not.toContain('military');
-    expect(q).not.toContain('savings');
+  it('服役中：不問兵役', () => {
+    expect(surveyQuestions(ans({ status: 'serving' }))).not.toContain('military');
   });
 });
 

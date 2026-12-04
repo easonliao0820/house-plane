@@ -285,7 +285,7 @@ describe('我的 ETF：每天自動更新市值', () => {
     expect(await getDb().transactions.count()).toBe(0);
   });
 
-  it('同一天只保留一筆自動調整，隔天再記一筆', async () => {
+  it('自動調整不洗版：最新一筆是自動調整就改它，同一天只保留一筆', async () => {
     await addTransaction({ date: '2026-12-01', type: 'deposit', account: 'etf', amount: 95_000 });
     await setHolding('0050', 1000);
 
@@ -300,10 +300,27 @@ describe('我的 ETF：每天自動更新市值', () => {
     expect(autos[0].amount).toBe(1_000);
     expect(await etfBalance()).toBe(96_000);
 
-    // 隔天：新的一筆
+    // 隔天：最新一筆就是自動調整 → 改那一筆（日期改成今天），不新增
     await syncEtfMarketValue(prices(98, '2026-12-03'), '2026-12-04');
-    expect((await getDb().transactions.toArray()).filter((t) => t.auto)).toHaveLength(2);
+    let autos2 = (await getDb().transactions.toArray()).filter((t) => t.auto);
+    expect(autos2).toHaveLength(1);
+    expect(autos2[0]).toMatchObject({ date: '2026-12-04', amount: 3_000 });
     expect(await etfBalance()).toBe(98_000);
+
+    // 中間記了別的：新增一筆
+    await addTransaction({ date: '2026-12-05', type: 'deposit', account: 'cash', amount: 5_000 });
+    await syncEtfMarketValue(prices(99, '2026-12-05'), '2026-12-06');
+    autos2 = (await getDb().transactions.toArray()).filter((t) => t.auto);
+    expect(autos2).toHaveLength(2);
+    expect(autos2.find((t) => t.date === '2026-12-06')?.amount).toBe(1_000);
+    expect(await etfBalance()).toBe(99_000);
+
+    // 同一天先自動調整、後來又記了別的：還是改今天那一筆（同一天只保留一筆）
+    await addTransaction({ date: '2026-12-06', type: 'deposit', account: 'cash', amount: 1_000 });
+    await syncEtfMarketValue(prices(100, '2026-12-05'), '2026-12-06');
+    autos2 = (await getDb().transactions.toArray()).filter((t) => t.auto);
+    expect(autos2).toHaveLength(2);
+    expect(await etfBalance()).toBe(100_000);
   });
 
   it('查不到價格時不動帳；持股會跟著匯出匯入', async () => {
@@ -436,26 +453,44 @@ describe('待辦清單可以編輯（第 5 版）', () => {
 });
 
 describe('問卷', () => {
-  it('套用問卷：覆蓋設定、規劃、待辦（清掉勾選），記下存款並完成引導', async () => {
+  it('套用問卷：覆蓋設定、規劃、待辦（清掉勾選），完成引導並標記存款待填', async () => {
     const { buildSurveyPlan, DEFAULT_ANSWERS } = await import('./survey');
-    const { applySurvey, getSurveyAnswers } = await import('./repo');
+    const { applySurvey, getSurveyAnswers, saveStartingSavings } = await import('./repo');
     await setTaskDone('y1-1', true);
-    const answers = { ...DEFAULT_ANSWERS, status: 'working' as const, salary: 60000, buyYears: 5, cash: 200000, stock: 50000 };
+    const answers = { ...DEFAULT_ANSWERS, status: 'working' as const, salary: 60000, buyYears: 5 };
     const plan = buildSurveyPlan(answers, { year: 2026, month: 12 });
-    await applySurvey(answers, plan, { cash: 200000, stock: 50000, date: '2026-12-04' });
+    await applySurvey(answers, plan, { firstRunDate: '2026-12-04' });
     const s = await ensureSettings();
-    expect(s).toMatchObject({ startMonth: '2026-12', startBalance: 250000, salary: 60000, monthlySave: 42000, goalMonth: '2031-12', raisePct: 3 });
+    expect(s).toMatchObject({ startMonth: '2026-12', startBalance: 0, salary: 60000, monthlySave: 42000, goalMonth: '2031-12', raisePct: 3 });
     expect(await getDb().lifeEvents.count()).toBe(0);
     expect((await getTaskPhases())[0].id).toBe('now');
     expect(await getDb().taskDone.count()).toBe(0);
-    expect(await getDb().transactions.count()).toBe(2);
+    expect(await getDb().transactions.count()).toBe(0);
     expect(await isOnboarded()).toBe(true);
+    expect(await getDb().meta.get('savingsPending')).toBeTruthy();
     expect((await getSurveyAnswers())?.salary).toBe(60000);
 
-    // 重新填問卷：不記存款、紀錄不變；沒選買房年限就清掉 goalMonth
+    // 進入後填存款：記兩筆，已上班的起始存款＝目前存款，不再提醒
+    await saveStartingSavings(200000, 50000, '2026-12-04');
+    expect(await getDb().transactions.count()).toBe(2);
+    expect((await ensureSettings()).startBalance).toBe(250000);
+    expect(await getDb().meta.get('savingsPending')).toBeUndefined();
+
+    // 重新填問卷：紀錄不變、不標記；沒選買房年限就清掉 goalMonth
     const again = { ...answers, buyYears: null };
     await applySurvey(again, buildSurveyPlan(again, { year: 2026, month: 12 }));
     expect((await ensureSettings()).goalMonth).toBeUndefined();
     expect(await getDb().transactions.count()).toBe(2);
+    expect(await getDb().meta.get('savingsPending')).toBeUndefined();
+  });
+
+  it('還沒上班：填了存款會重新估算上班時的存款', async () => {
+    const { buildSurveyPlan, DEFAULT_ANSWERS } = await import('./survey');
+    const { applySurvey, saveStartingSavings } = await import('./repo');
+    const answers = { ...DEFAULT_ANSWERS, age: 22, status: 'college' as const, military: true };
+    await applySurvey(answers, buildSurveyPlan(answers, { year: 2026, month: 12 }), { firstRunDate: '2026-12-04' });
+    expect((await ensureSettings()).startBalance).toBe(140000);
+    await saveStartingSavings(50000, 0, '2026-12-04');
+    expect((await ensureSettings()).startBalance).toBe(190000);
   });
 });

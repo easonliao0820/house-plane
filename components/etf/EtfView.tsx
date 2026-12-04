@@ -1,5 +1,5 @@
 'use client';
-// 我的股票：記下持有幾股（股票、ETF 都可以），用證交所收盤價算市值，每天自動記一筆「股票市值」調整
+// 我的股票：記下持有幾股（股票、ETF 都可以），用即時股價（收盤後是收盤價）算市值，每天自動記一筆「股票市值」調整
 import { useState } from 'react';
 import { useFx } from '@/components/fx/FxProvider';
 import SubPageHead from '@/components/ui/SubPage';
@@ -11,13 +11,14 @@ import { fmt, fmtSigned, parseAmount } from '@/lib/format';
 import { useEtf } from '@/lib/hooks';
 import { holdingsValue } from '@/lib/plan';
 import { ValidationError, deleteHolding, setHolding, type EtfSyncResult } from '@/lib/repo';
+import { effectivePrices, priceTimeText } from '@/lib/twse';
 import styles from './Etf.module.scss';
 
 const errText = (e: unknown) => (e instanceof ValidationError || e instanceof Error ? e.message : '發生錯誤，請再試一次');
 
 const resultText = (r: EtfSyncResult) =>
   r.status === 'missing'
-    ? `查不到 ${r.codes.join('、')} 的收盤價（只支援台股上市、上櫃），這次沒有更新`
+    ? `查不到 ${r.codes.join('、')} 的股價（只支援台股上市、上櫃），這次沒有更新`
     : r.status === 'ok'
       ? r.amount === 0
         ? '市值和帳上一樣，不用調整'
@@ -36,7 +37,7 @@ export default function EtfView() {
   const [code, setCode] = useState('');
   const [shares, setShares] = useState('');
 
-  /** 抓最新收盤價並更新市值 */
+  /** 抓最新股價並更新市值 */
   const refresh = async (quiet = false) => {
     setBusy(true);
     try {
@@ -64,19 +65,19 @@ export default function EtfView() {
   if (!etf) return <div className={page.skeleton} aria-busy="true" aria-label="讀取中" />;
 
   const { holdings, prices, syncedAt } = etf;
-  const calc = holdingsValue(holdings, prices?.prices ?? {});
-  const [, pm, pd] = (prices?.date ?? '').split('-').map(Number);
+  const calc = holdingsValue(holdings, effectivePrices(prices));
+  const priceTime = priceTimeText(prices);
 
   return (
     <div>
-      <SubPageHead title="我的股票" eyebrow="股數 × 收盤價，每天自動更新市值" />
+      <SubPageHead title="我的股票" eyebrow="股數 × 即時股價，打開 app 就自動更新市值" />
 
       <div className={styles.stack}>
         <section className={`${page.card} ${page.reveal} ${styles.block}`} style={{ '--i': 1 } as React.CSSProperties}>
           <p className={page.caption}>目前市值</p>
           <p className={styles.big}>{holdings.length === 0 ? '—' : calc.value === null ? '查不到價格' : `NT$ ${fmt(calc.value)}`}</p>
           <p className={styles.desc}>
-            {prices?.date ? `${pm}/${pd} 收盤價` : '還沒抓過收盤價'}
+            {priceTime || '還沒抓過股價'}
             {syncedAt && `・上次更新 ${timeText(syncedAt)}`}
           </p>
           <button type="button" className={styles.secondary} onClick={() => refresh()} disabled={busy || holdings.length === 0}>
@@ -87,7 +88,7 @@ export default function EtfView() {
         <section className={`${page.card} ${page.reveal} ${styles.block}`} style={{ '--i': 2 } as React.CSSProperties}>
           <h2 className={styles.title}>持有的股票</h2>
           {holdings.length === 0 ? (
-            <p className={styles.desc}>還沒有持股。在下面輸入代號和股數，之後每天打開 app 會自動用收盤價更新股票市值。</p>
+            <p className={styles.desc}>還沒有持股。在下面輸入代號和股數，之後打開 app 會自動用即時股價更新股票市值。</p>
           ) : (
             <div>
               {calc.rows.map((r) => (
@@ -122,7 +123,7 @@ export default function EtfView() {
 
         <p className={`${styles.note} ${page.reveal}`} style={{ '--i': 3 } as React.CSSProperties}>
           買股票時用 ＋「記一筆 → 買股票」記，股數會自動加上去。賣掉或股數對不上時，直接在這裡改成目前的總股數。
-          收盤價來自臺灣證券交易所（上市）與櫃買中心（上櫃）的公開資料，股票和 ETF 都可以；市值僅供參考。你的代號和股數只存在這台裝置。
+          股價來自臺灣證券交易所與櫃買中心的公開資料（盤中是即時成交價，收盤後是收盤價），股票和 ETF 都可以；市值僅供參考。查即時股價時只會送出股票代號，股數和金額只存在這台裝置。
         </p>
       </div>
     </div>
@@ -196,7 +197,7 @@ function HoldingItem({ holding, close, value, onSaved }: { holding: HoldingRow; 
         ✕
       </button>
       <p className={styles.itemValue}>
-        {close === null ? '查不到收盤價' : `收盤 ${close} 元・市值 ${fmt(value ?? 0)}`}
+        {close === null ? '查不到股價' : `股價 ${close} 元・市值 ${fmt(value ?? 0)}`}
       </p>
     </div>
   );

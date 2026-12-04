@@ -32,7 +32,7 @@ interface Props {
   firstTime: boolean;
   /** 帶入的回答（重新填問卷時用上次的） */
   initial?: SurveyAnswers | null;
-  /** 重新填問卷時：目前帳上的現金與股票（不再問存款，用來估算起始存款） */
+  /** 目前帳上的現金與股票（問卷不問存款，重新填問卷時用帳上的金額估算起始存款） */
   savings?: { cash: number; stock: number };
   /** 關閉（重新填問卷時才有；第一次開啟用「先跳過」） */
   onClose?: () => void;
@@ -87,10 +87,8 @@ export default function SurveyFlow({ firstTime, initial, savings, onClose, onDon
   const [ageText, setAgeText] = useState(initial ? String(initial.age) : '');
   const [salaryText, setSalaryText] = useState(initial ? fmt(initial.salary) : '');
   const [priceText, setPriceText] = useState(fmt(initial?.housePrice ?? DEFAULT_ANSWERS.housePrice));
-  const [cashText, setCashText] = useState('');
-  const [stockText, setStockText] = useState('');
 
-  const questions = surveyQuestions(answers, { savings: firstTime });
+  const questions = surveyQuestions(answers);
   const steps: Step[] = [...(firstTime ? (['intro'] as Step[]) : []), ...questions, 'preview'];
   const qIndex = questions.indexOf(step as QuestionId);
 
@@ -108,7 +106,7 @@ export default function SurveyFlow({ firstTime, initial, savings, onClose, onDon
     const next = { ...answers, ...patch };
     setAnswers(next);
     setAnswered((a) => (a.includes(step as QuestionId) ? a : [...a, step as QuestionId]));
-    const list: Step[] = [...surveyQuestions(next, { savings: firstTime }), 'preview'];
+    const list: Step[] = [...surveyQuestions(next), 'preview'];
     const i = list.indexOf(step);
     go(list[i + 1] ?? 'preview', 1);
   };
@@ -125,7 +123,7 @@ export default function SurveyFlow({ firstTime, initial, savings, onClose, onDon
     if (!plan || saving) return;
     setSaving(true);
     try {
-      await applySurvey(answers, plan, firstTime ? { cash: answers.cash, stock: answers.stock, date: todayString() } : undefined);
+      await applySurvey(answers, plan, firstTime ? { firstRunDate: todayString() } : undefined);
       fx.confetti(70);
       fx.toast(firstTime ? '計畫排好了，開始存錢吧！' : '已經照新的回答更新計畫');
       onDone?.();
@@ -191,7 +189,7 @@ export default function SurveyFlow({ firstTime, initial, savings, onClose, onDon
             <h2>你的資料只存在這支手機裡</h2>
             <ul>
               <li>不用登入、沒有帳號，存款和回答都不會傳到任何伺服器。</li>
-              <li>唯一會連網的是抓股票收盤價：只下載公開的價格，不會送出你的資料。</li>
+              <li>唯一會連網的是抓股價：下載公開的價格，查即時股價時只送出股票代號，不送股數、金額或其他資料。</li>
               <li>換手機或清除瀏覽器資料前，記得到「更多 → 匯出／匯入資料」備份。</li>
             </ul>
           </div>
@@ -376,38 +374,6 @@ export default function SurveyFlow({ firstTime, initial, savings, onClose, onDon
       );
       break;
 
-    case 'savings':
-      body = (
-        <Question title="現在有多少存款？" lead="進度會從這裡開始算。只存在這支手機裡，之後可以用「＋ 記一筆 → 校正存款」更新。">
-          <form
-            className={styles.inputForm}
-            onSubmit={(e) => {
-              e.preventDefault();
-              answer({ cash: parseAmount(cashText), stock: parseAmount(stockText) });
-            }}
-          >
-            <div className={form.field}>
-              <label htmlFor="sv-cash" className={form.label}>現金存款</label>
-              <div className={form.amountBox}>
-                <span>NT$</span>
-                <input {...money(cashText, setCashText, 'sv-cash')} />
-              </div>
-            </div>
-            <div className={form.field}>
-              <label htmlFor="sv-stock" className={form.label}>股票市值（沒有就留空）</label>
-              <div className={form.amountBox}>
-                <span>NT$</span>
-                <input {...money(stockText, setStockText, 'sv-stock')} />
-              </div>
-            </div>
-            <button type="submit" className={form.save}>
-              下一步
-            </button>
-          </form>
-        </Question>
-      );
-      break;
-
     case 'preview': {
       const s = plan?.settings;
       const working = answers.status === 'working';
@@ -421,7 +387,11 @@ export default function SurveyFlow({ firstTime, initial, savings, onClose, onDon
               <div className={styles.hero}>
                 <dt>{working ? '預計可以買房' : '照計畫可以買房'}</dt>
                 <dd>{preview.target ? ymText(preview.target) : '照這個計畫還達不到'}</dd>
-                {!working && preview.target && <p className={styles.heroNote}>上班時存到 {fmt(s.startBalance)} 元的話</p>}
+                {firstTime ? (
+                  <p className={styles.heroNote}>還沒算進目前的存款，進入 app 後填好會自動更新</p>
+                ) : (
+                  !working && preview.target && <p className={styles.heroNote}>上班時存到 {fmt(s.startBalance)} 元的話</p>
+                )}
               </div>
               {s.goalMonth && (
                 <div>
@@ -448,7 +418,10 @@ export default function SurveyFlow({ firstTime, initial, savings, onClose, onDon
               )}
               <div>
                 <dt>{working ? '目前存款' : '上班時的存款目標'}</dt>
-                <dd className={styles.num}>{fmt(s.startBalance)} 元</dd>
+                <dd className={styles.num}>
+                  {firstTime && working ? '進入 app 後再填' : `${fmt(s.startBalance)} 元`}
+                  {firstTime && !working && <small className={styles.muted}>加上目前存款後會再更新</small>}
+                </dd>
               </div>
               <div>
                 <dt>月薪／每月存</dt>

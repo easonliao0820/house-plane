@@ -13,11 +13,13 @@ import { deleteTransaction } from '@/lib/repo';
 import EditTxSheet from './EditTxSheet';
 import styles from './Records.module.scss';
 
-type Filter = 'all' | 'deposit' | 'adjust';
+type Filter = 'all' | 'deposit' | 'adjust' | 'manual';
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: '全部' },
-  { value: 'deposit', label: '只看存入' },
-  { value: 'adjust', label: '只看調整' },
+  { value: 'deposit', label: '存入' },
+  { value: 'adjust', label: '調整' },
+  // 隱藏「我的股票」自動更新市值產生的調整
+  { value: 'manual', label: '隱藏自動' },
 ];
 
 export default function RecordsView() {
@@ -32,7 +34,7 @@ export default function RecordsView() {
   const groups = useMemo(() => {
     if (!settings || !txs) return null;
     const shown = txs.filter((t) =>
-      filter === 'all' ? true : filter === 'deposit' ? t.type === 'deposit' : isAdjustment(t.type),
+      filter === 'all' ? true : filter === 'deposit' ? t.type === 'deposit' : filter === 'adjust' ? isAdjustment(t.type) : !t.auto,
     );
     return groupByMonth(settings, txs, shown);
   }, [settings, txs, filter]);

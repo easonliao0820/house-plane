@@ -23,7 +23,7 @@ export interface SurveyAnswers {
   buyYears: number | null;
   /** 想買的區域（可空） */
   area: string;
-  /** 目前的現金存款、股票市值（元） */
+  /** 目前的現金存款、股票市值（元）：不在問卷裡問，進入 app 後填（或用帳上的金額） */
   cash: number;
   stock: number;
 }
@@ -45,17 +45,16 @@ export const DEFAULT_ANSWERS: SurveyAnswers = {
 export const AGE_MIN = 15;
 export const AGE_MAX = 65;
 
-export type QuestionId = 'age' | 'status' | 'master' | 'military' | 'workYears' | 'salary' | 'housePrice' | 'buyYears' | 'area' | 'savings';
+export type QuestionId = 'age' | 'status' | 'master' | 'military' | 'workYears' | 'salary' | 'housePrice' | 'buyYears' | 'area';
 
-/** 依目前的回答，列出要問的題目（不相關的題目跳過） */
-export function surveyQuestions(a: SurveyAnswers, opts: { savings?: boolean } = {}): QuestionId[] {
+/** 依目前的回答，列出要問的題目（不相關的題目跳過）。目前存款不在問卷裡問，進入 app 後在首頁填 */
+export function surveyQuestions(a: SurveyAnswers): QuestionId[] {
   const q: QuestionId[] = ['age', 'status'];
   if (a.status === 'college') q.push('master');
   // 服役中、已經上班的人不問兵役
   if (a.status === 'college' || a.status === 'grad' || a.status === 'graduated') q.push('military');
   if (a.status === 'working') q.push('workYears');
   q.push('salary', 'housePrice', 'buyYears', 'area');
-  if (opts.savings !== false) q.push('savings');
   return q;
 }
 

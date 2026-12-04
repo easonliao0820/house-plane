@@ -1,0 +1,120 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+// 蓋住整個 app（包含問卷、面板、提示）
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.inner {
+  display: grid;
+  gap: $space-4;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 48px) $space-5 calc(env(safe-area-inset-bottom) + 32px);
+  text-align: center;
+  animation: gateIn 700ms $ease-out both;
+}
+
+@keyframes gateIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.icon {
+  margin: 0 auto;
+  border-radius: 18px;
+  box-shadow: var(--shadow-2);
+  animation: bob 2400ms $ease-out 900ms infinite;
+}
+
+@keyframes bob {
+  0%,
+  30%,
+  100% {
+    transform: translateY(0);
+  }
+  15% {
+    transform: translateY(-8px);
+  }
+}
+
+.title {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.text {
+  font-size: $fs-body;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.box {
+  @include card;
+  display: grid;
+  gap: $space-3;
+  text-align: left;
+}
+
+.steps {
+  display: grid;
+  gap: $space-4;
+  padding-left: 1.4em;
+  font-size: 16px;
+  line-height: 1.6;
+
+  li::marker {
+    @include num;
+    font-weight: 800;
+    color: var(--primary-ink);
+  }
+
+  b {
+    color: var(--primary-ink);
+  }
+
+  small {
+    display: block;
+    font-size: $fs-caption;
+    color: var(--muted);
+  }
+}
+
+.share {
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
+  color: var(--primary-ink);
+}
+
+.small {
+  font-size: $fs-caption;
+  color: var(--muted);
+  text-align: center;
+}
+
+.done {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pos);
+  text-align: center;
+}
+
+.escape {
+  margin-top: $space-4;
+  font-size: $fs-caption;
+  line-height: 1.6;
+  color: var(--muted);
+
+  button {
+    margin-top: $space-1;
+  }
+}

@@ -8,6 +8,7 @@ import { fmt, fmtSigned, parseAmount, todayString, ymOf } from '@/lib/format';
 import { fetchStockPrices } from '@/lib/etfSync';
 import { useEtf, useSettings, useTransactions } from '@/lib/hooks';
 import { homeSummary } from '@/lib/plan';
+import { effectivePrices } from '@/lib/twse';
 import { ValidationError, addCashCorrection, addTransaction, buyEtf } from '@/lib/repo';
 import styles from './RecordSheet.module.scss';
 
@@ -34,7 +35,7 @@ export default function RecordSheet({ open, onClose, inputRef }: Props) {
   const etf = useEtf();
   const [type, setType] = useState<Kind>('deposit');
   const [amountText, setAmountText] = useState('');
-  // 買 ETF：代號、股數；金額沒手動改過時，自動用「股數 × 收盤價」帶入
+  // 買股票：代號、股數；金額沒手動改過時，自動用「股數 × 股價」帶入
   const [code, setCode] = useState('');
   const [sharesText, setSharesText] = useState('');
   const [amountTouched, setAmountTouched] = useState(false);
@@ -74,16 +75,17 @@ export default function RecordSheet({ open, onClose, inputRef }: Props) {
   const adjustDiff = summary && isAdjust && amountText ? amount - booked : null;
 
   const shares = parseAmount(sharesText);
-  const quote = code ? etf?.prices?.prices[code] : undefined;
+  const priceMap = useMemo(() => effectivePrices(etf?.prices), [etf?.prices]);
+  const quote = code ? priceMap[code] : undefined;
   const estimate = quote && shares > 0 ? Math.round(quote.close * shares) : null;
-  // 收盤價比使用者打字晚到時，價格一到就補帶入金額（使用者自己改過金額就不動）
+  // 股價比使用者打字晚到時，價格一到就補帶入金額（使用者自己改過金額就不動）
   useEffect(() => {
     /* eslint-disable-next-line react-hooks/set-state-in-effect -- 價格非同步載入後補上預估金額 */
     if (isBuy && !amountTouched && !amountText && estimate !== null) setAmountText(fmt(estimate));
   }, [isBuy, amountTouched, amountText, estimate]);
 
   const autoAmount = (c: string, n: number) => {
-    const q = etf?.prices?.prices[c];
+    const q = priceMap[c];
     if (!amountTouched) setAmountText(q && n > 0 ? fmt(Math.round(q.close * n)) : '');
   };
 
@@ -215,10 +217,10 @@ export default function RecordSheet({ open, onClose, inputRef }: Props) {
               <p className={styles.hint}>
                 {quote ? (
                   <>
-                    {quote.name}・收盤 {quote.close} 元{estimate !== null && <>，約 <b>{fmt(estimate)}</b> 元</>}
+                    {quote.name}・股價 {quote.close} 元{estimate !== null && <>，約 <b>{fmt(estimate)}</b> 元</>}
                   </>
                 ) : (
-                  '還沒有這一檔的收盤價，金額請自己填'
+                  '還沒有這一檔的股價，金額請自己填'
                 )}
               </p>
             )}

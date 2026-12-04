@@ -10,11 +10,15 @@ export default function AppInit() {
     listenForInstall();
     registerServiceWorker();
     ensureSettings().catch((err) => console.error('建立預設設定失敗', err));
-    // 我的股票：每天用收盤價自動更新市值（沒網路就下次再說）
-    autoRefreshEtf().catch((err) => console.warn('自動更新股票市值失敗', err));
+    // 我的股票：打開或切回 app 時用即時股價更新市值（最多 5 分鐘一次；沒網路就下次再說）
+    const refresh = () => autoRefreshEtf().catch((err) => console.warn('自動更新股票市值失敗', err));
+    refresh();
+    const onVisible = () => document.visibilityState === 'visible' && refresh();
+    document.addEventListener('visibilitychange', onVisible);
     requestPersistentStorage().catch(() => {
       // 瀏覽器不支援或拒絕時不影響使用
     });
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
   return null;
 }

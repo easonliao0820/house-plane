@@ -11,6 +11,7 @@ import { crossedMilestones, homeSummary, reachedMilestones, type HomeSummary } f
 import { easeOutBack, useAnimatedNumber } from '@/lib/useAnimatedNumber';
 import { useToday } from '@/lib/useToday';
 import InstallHint from './InstallHint';
+import SavingsPrompt from './SavingsPrompt';
 import LifeTimeline from './LifeTimeline';
 import ProgressRing from './ProgressRing';
 import styles from './Home.module.scss';
@@ -82,6 +83,7 @@ export default function HomeView() {
         <span className={styles.chip}>{summary.started ? `上班第 ${summary.index} 個月` : '準備中'}</span>
       </header>
 
+      <SavingsPrompt />
       <InstallHint />
 
       <section className={`${styles.card} ${styles.ringCard} ${styles.reveal}`} style={{ '--i': 1 } as React.CSSProperties}>

@@ -16,9 +16,9 @@ import {
   type WishlistItemRow,
 } from './db';
 import { DEFAULT_SETTINGS, calcBalances, etfAutoAdjustAmount, holdingsValue, type PlanSettings } from './plan';
-import type { SurveyAnswers, SurveyPlan } from './survey';
+import { buildSurveyPlan, type SurveyAnswers, type SurveyPlan } from './survey';
 import { PHASE_TITLE_MAX, TASK_TEXT_MAX, moveItem } from './tasks';
-import { isStockCode, type StockPrices } from './twse';
+import { effectivePrices, isStockCode, priceTimeText, type StockPrices } from './twse';
 
 const now = () => new Date().toISOString();
 const newId = () => crypto.randomUUID();
@@ -120,9 +120,9 @@ export async function completeOnboarding(cash: number, etf: number, date: string
 
 /**
  * 套用問卷產生的計畫：覆蓋計畫設定裡的相關欄位、規劃（人生事件）、待辦清單（勾選狀態全部清掉）。
- * 紀錄不會動。第一次開啟時（savings 有值）另外記下目前的存款，並完成引導。
+ * 紀錄不會動。第一次開啟時（firstRunDate）完成引導，並標記「目前存款還沒填」，首頁會請使用者填。
  */
-export async function applySurvey(answers: SurveyAnswers, plan: SurveyPlan, savings?: { cash: number; stock: number; date: string }): Promise<void> {
+export async function applySurvey(answers: SurveyAnswers, plan: SurveyPlan, opts?: { firstRunDate: string }): Promise<void> {
   const db = getDb();
   await db.transaction('rw', [db.settings, db.lifeEvents, db.taskPhases, db.taskDone, db.meta], async () => {
     const current = await ensureSettings();
@@ -137,8 +137,31 @@ export async function applySurvey(answers: SurveyAnswers, plan: SurveyPlan, savi
     await db.taskDone.clear();
     // 記下回答，之後「重新填問卷」可以帶入
     await db.meta.put({ key: 'survey', value: JSON.stringify(answers) });
+    if (opts) await db.meta.put({ key: 'savingsPending', value: createdAt });
   });
-  if (savings) await completeOnboarding(savings.cash, savings.stock, savings.date);
+  if (opts) await completeOnboarding(0, 0, opts.firstRunDate);
+}
+
+/**
+ * 首頁「先記下目前存款」：記成校正存款與股票市值調整（0 就不記）。
+ * 有問卷回答時，用這個金額重新估算「上班時的存款」（已經上班＝目前存款）。
+ */
+export async function saveStartingSavings(cash: number, stock: number, date: string): Promise<void> {
+  if (!Number.isInteger(cash) || cash < 0 || !Number.isInteger(stock) || stock < 0) throw new ValidationError('金額要是 0 以上的整數');
+  await completeOnboarding(cash, stock, date);
+  const answers = await getSurveyAnswers();
+  if (answers) {
+    const [y, m] = date.split('-').map(Number);
+    const { startBalance } = buildSurveyPlan({ ...answers, cash, stock }, { year: y, month: m }).settings;
+    await updateSettings({ startBalance });
+    await getDb().meta.put({ key: 'survey', value: JSON.stringify({ ...answers, cash, stock }) });
+  }
+  await getDb().meta.delete('savingsPending');
+}
+
+/** 「目前沒有存款」：不再提醒 */
+export async function dismissSavingsPrompt(): Promise<void> {
+  await getDb().meta.delete('savingsPending');
 }
 
 /** 上次填問卷的回答（沒有填過為 null） */
@@ -467,8 +490,11 @@ export type EtfSyncResult =
   | { status: 'ok'; value: number; amount: number };
 
 /**
- * 用收盤價更新 ETF 市值：股數 × 收盤價 和帳上 ETF 餘額的差額，記成一筆「ETF 市值」調整。
- * 同一天只保留一筆自動調整（再更新就改那一筆，差額變 0 就刪掉）。
+ * 用股價（即時股價比收盤價新時用即時）更新股票市值：股數 × 股價 和帳上 ETF 餘額的差額，記成一筆「ETF 市值」調整。
+ * 不讓紀錄被自動調整洗版：
+ * 1. 最新一筆紀錄就是自動調整（之後沒有記別的）→ 直接改那一筆：金額加上新的變動、日期改成今天
+ * 2. 否則今天已經有自動調整 → 改那一筆（同一天只保留一筆）
+ * 3. 都沒有才新增。改完差額變 0 就刪掉。
  */
 export async function syncEtfMarketValue(prices: StockPrices, today: string): Promise<EtfSyncResult> {
   const db = getDb();
@@ -476,24 +502,27 @@ export async function syncEtfMarketValue(prices: StockPrices, today: string): Pr
     const holdings = await db.holdings.toArray();
     if (!holdings.length) return { status: 'no-holdings' } as const;
 
+    const map = effectivePrices(prices);
     // 順便更新名稱
     for (const h of holdings) {
-      const q = prices.prices[h.code];
+      const q = map[h.code];
       if (q && q.name !== h.name) await db.holdings.update(h.code, { name: q.name });
     }
 
-    const { value, missing } = holdingsValue(holdings, prices.prices);
+    const { value, missing } = holdingsValue(holdings, map);
     if (value === null) return { status: 'missing', codes: missing } as const;
 
     const all = await db.transactions.toArray();
-    const todayAuto = all.find((t) => t.auto && t.date === today);
-    const amount = etfAutoAdjustAmount(calcBalances(all).etf, todayAuto?.amount ?? 0, value);
-    const [, m, d] = prices.date.split('-').map(Number);
-    const note = `自動更新市值（${m}/${d} 收盤價）`;
+    // 和紀錄頁一樣的順序：日期新的在前，同一天後記的在前
+    const latest = [...all].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))[0];
+    const target = latest?.auto ? latest : all.find((t) => t.auto && t.date === today);
+    const amount = etfAutoAdjustAmount(calcBalances(all).etf, target?.amount ?? 0, value);
+    const note = `自動更新市值（${priceTimeText(prices)}）`;
 
-    if (todayAuto) {
-      if (amount === 0) await db.transactions.delete(todayAuto.id);
-      else await db.transactions.update(todayAuto.id, { amount, note });
+    if (target) {
+      if (amount === 0) await db.transactions.delete(target.id);
+      // 日期改成今天；createdAt 也更新，同一天裡才會排在最上面
+      else await db.transactions.update(target.id, { amount, note, date: today, createdAt: now() });
     } else if (amount !== 0) {
       await db.transactions.add({ id: newId(), date: today, type: 'etf_adjust', account: 'etf', amount, note, createdAt: now(), auto: true });
     }

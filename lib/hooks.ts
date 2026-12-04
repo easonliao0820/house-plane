@@ -54,6 +54,11 @@ export function useOnboarded() {
   return useLiveQuery(async () => Boolean(await getDb().meta.get('onboarded')));
 }
 
+/** 問卷剛做完、目前存款還沒填（首頁顯示「先記下目前存款」） */
+export function useSavingsPending() {
+  return useLiveQuery(async () => Boolean(await getDb().meta.get('savingsPending')));
+}
+
 /** 上次問卷的回答；讀取中為 undefined，沒填過為 null */
 export function useSurveyAnswers() {
   return useLiveQuery(async () => {
