@@ -1,0 +1,271 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+// 整個畫面蓋住（比底部分頁列、面板都高，比提示與彩帶低）
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  animation: fadeIn 400ms $ease-out both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.inner {
+  max-width: 480px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 16px) $space-5 calc(env(safe-area-inset-bottom) + 24px);
+}
+
+/* ===== 上方：返回＋進度條 ===== */
+.top {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  margin-bottom: $space-6;
+}
+
+.back {
+  @include press(0.88);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: $tap-min;
+  height: $tap-min;
+  margin-left: -10px;
+  border-radius: 50%;
+
+  svg {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--ring-a), var(--ring-b));
+    transition: width 600ms $ease-spring;
+  }
+}
+
+.count {
+  @include num;
+  flex: none;
+  min-width: 40px;
+  text-align: right;
+  font-size: $fs-caption;
+  color: var(--muted);
+}
+
+/* ===== 每一頁：左右滑入 ===== */
+.page {
+  display: grid;
+  gap: $space-4;
+  padding-top: $space-4;
+}
+
+.fromRight {
+  animation: inRight 550ms $ease-out both;
+}
+
+.fromLeft {
+  animation: inLeft 550ms $ease-out both;
+}
+
+@keyframes inRight {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+@keyframes inLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+}
+
+.title {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.lead {
+  font-size: $fs-body;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.answer {
+  margin-top: $space-2;
+}
+
+.inputForm {
+  display: grid;
+  gap: $space-4;
+}
+
+.num {
+  @include num;
+}
+
+/* ===== 選項 ===== */
+.options {
+  display: grid;
+  gap: $space-3;
+}
+
+.option {
+  @include card;
+  @include press(0.97);
+  min-height: 56px;
+  padding: 14px 18px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 600;
+  transition:
+    transform $dur-fast $ease-spring,
+    border-color 250ms,
+    background-color 250ms;
+}
+
+.optionOn {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+/* ===== 開頭說明 ===== */
+.privacy {
+  @include card;
+  margin-top: $space-2;
+
+  h2 {
+    font-size: $fs-card-title;
+    font-weight: 700;
+    margin-bottom: $space-2;
+    color: var(--primary-ink);
+  }
+
+  ul {
+    display: grid;
+    gap: $space-2;
+    padding-left: 1.2em;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+}
+
+.actions {
+  display: grid;
+  gap: $space-4;
+  margin-top: $space-4;
+}
+
+/* ===== 最後的預覽 ===== */
+.summary {
+  @include card;
+  display: grid;
+  gap: 0;
+  padding: 6px 18px;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: $space-3;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+
+    &:first-child {
+      border-top: 0;
+    }
+  }
+
+  dt {
+    flex: none;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  dd {
+    text-align: right;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+.hero {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+
+  dd {
+    @include num;
+    text-align: center !important;
+    font-size: 26px !important;
+    font-weight: 800 !important;
+    color: var(--primary-ink);
+  }
+}
+
+.phases {
+  @include card;
+
+  h2 {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: $space-2;
+  }
+
+  ol {
+    display: grid;
+    gap: 6px;
+    padding-left: 1.4em;
+    font-size: 14px;
+  }
+
+  small {
+    @include num;
+    margin-left: 6px;
+    color: var(--muted);
+  }
+}
+
+.heroNote {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.summary dd small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.late {
+  color: var(--neg);
+}
+
+.early {
+  color: var(--pos);
+}

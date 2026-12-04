@@ -16,6 +16,7 @@ import {
   type WishlistItemRow,
 } from './db';
 import { DEFAULT_SETTINGS, calcBalances, etfAutoAdjustAmount, holdingsValue, type PlanSettings } from './plan';
+import type { SurveyAnswers, SurveyPlan } from './survey';
 import { PHASE_TITLE_MAX, TASK_TEXT_MAX, moveItem } from './tasks';
 import { isStockCode, type StockPrices } from './twse';
 
@@ -115,6 +116,40 @@ export async function completeOnboarding(cash: number, etf: number, date: string
   if (cash > 0) await addCashCorrection(cash, date, '目前存款');
   if (etf > 0) await addEtfMarketValue(etf, date, '目前股票市值');
   await getDb().meta.put({ key: 'onboarded', value: now() });
+}
+
+/**
+ * 套用問卷產生的計畫：覆蓋計畫設定裡的相關欄位、規劃（人生事件）、待辦清單（勾選狀態全部清掉）。
+ * 紀錄不會動。第一次開啟時（savings 有值）另外記下目前的存款，並完成引導。
+ */
+export async function applySurvey(answers: SurveyAnswers, plan: SurveyPlan, savings?: { cash: number; stock: number; date: string }): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', [db.settings, db.lifeEvents, db.taskPhases, db.taskDone, db.meta], async () => {
+    const current = await ensureSettings();
+    const settings: SettingsRow = { ...current, ...plan.settings, id: 'main', updatedAt: now() };
+    if (!plan.settings.goalMonth) delete settings.goalMonth;
+    await db.settings.put(settings);
+    const createdAt = now();
+    await db.lifeEvents.clear();
+    await db.lifeEvents.bulkPut(plan.events.map((e) => ({ ...e, createdAt })));
+    await db.taskPhases.clear();
+    await db.taskPhases.bulkPut(plan.phases.map((p, order) => ({ id: p.id, title: p.title, order, tasks: p.tasks.map((t) => ({ ...t })) })));
+    await db.taskDone.clear();
+    // 記下回答，之後「重新填問卷」可以帶入
+    await db.meta.put({ key: 'survey', value: JSON.stringify(answers) });
+  });
+  if (savings) await completeOnboarding(savings.cash, savings.stock, savings.date);
+}
+
+/** 上次填問卷的回答（沒有填過為 null） */
+export async function getSurveyAnswers(): Promise<SurveyAnswers | null> {
+  const v = (await getDb().meta.get('survey'))?.value;
+  if (!v) return null;
+  try {
+    return JSON.parse(v) as SurveyAnswers;
+  } catch {
+    return null;
+  }
 }
 
 export async function updateTransaction(id: string, patch: Partial<TransactionInput>) {

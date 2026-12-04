@@ -434,3 +434,28 @@ describe('待辦清單可以編輯（第 5 版）', () => {
     expect(() => parseBackup(JSON.stringify(bad))).toThrow('待辦清單');
   });
 });
+
+describe('問卷', () => {
+  it('套用問卷：覆蓋設定、規劃、待辦（清掉勾選），記下存款並完成引導', async () => {
+    const { buildSurveyPlan, DEFAULT_ANSWERS } = await import('./survey');
+    const { applySurvey, getSurveyAnswers } = await import('./repo');
+    await setTaskDone('y1-1', true);
+    const answers = { ...DEFAULT_ANSWERS, status: 'working' as const, salary: 60000, buyYears: 5, cash: 200000, stock: 50000 };
+    const plan = buildSurveyPlan(answers, { year: 2026, month: 12 });
+    await applySurvey(answers, plan, { cash: 200000, stock: 50000, date: '2026-12-04' });
+    const s = await ensureSettings();
+    expect(s).toMatchObject({ startMonth: '2026-12', startBalance: 250000, salary: 60000, monthlySave: 42000, goalMonth: '2031-12', raisePct: 3 });
+    expect(await getDb().lifeEvents.count()).toBe(0);
+    expect((await getTaskPhases())[0].id).toBe('now');
+    expect(await getDb().taskDone.count()).toBe(0);
+    expect(await getDb().transactions.count()).toBe(2);
+    expect(await isOnboarded()).toBe(true);
+    expect((await getSurveyAnswers())?.salary).toBe(60000);
+
+    // 重新填問卷：不記存款、紀錄不變；沒選買房年限就清掉 goalMonth
+    const again = { ...answers, buyYears: null };
+    await applySurvey(again, buildSurveyPlan(again, { year: 2026, month: 12 }));
+    expect((await ensureSettings()).goalMonth).toBeUndefined();
+    expect(await getDb().transactions.count()).toBe(2);
+  });
+});

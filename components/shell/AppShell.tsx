@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom';
 import FxProvider from '@/components/fx/FxProvider';
 import { IconCheckSquare, IconHome, IconList, IconMore, IconPlus } from '@/components/icons';
-import OnboardingSheet from '@/components/record/OnboardingSheet';
+import FirstRunSurvey from '@/components/survey/FirstRunSurvey';
 import RecordSheet from '@/components/record/RecordSheet';
 import { useBackupStatus } from '@/lib/hooks';
 import { RecordSheetContext } from './RecordSheetContext';
@@ -110,7 +110,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       <RecordSheet open={sheetOpen} onClose={closeSheet} inputRef={amountRef} />
-      <OnboardingSheet />
+      <FirstRunSurvey />
     </FxProvider>
   );
 }
