@@ -32,6 +32,8 @@ interface Props {
   firstTime: boolean;
   /** 帶入的回答（重新填問卷時用上次的） */
   initial?: SurveyAnswers | null;
+  /** 重新填問卷時：目前帳上的現金與股票（不再問存款，用來估算起始存款） */
+  savings?: { cash: number; stock: number };
   /** 關閉（重新填問卷時才有；第一次開啟用「先跳過」） */
   onClose?: () => void;
   /** 套用完成 */
@@ -71,11 +73,11 @@ const BUY_OPTIONS: { value: number | null; label: string }[] = [
   { value: null, label: '還不確定' },
 ];
 
-export default function SurveyFlow({ firstTime, initial, onClose, onDone }: Props) {
+export default function SurveyFlow({ firstTime, initial, savings, onClose, onDone }: Props) {
   const fx = useFx();
   const settings = useSettings();
   const today = useToday();
-  const [answers, setAnswers] = useState<SurveyAnswers>(() => ({ ...DEFAULT_ANSWERS, ...initial }));
+  const [answers, setAnswers] = useState<SurveyAnswers>(() => ({ ...DEFAULT_ANSWERS, ...initial, ...savings }));
   const [step, setStep] = useState<Step>(firstTime ? 'intro' : 'age');
   const [dir, setDir] = useState<1 | -1>(1);
   const [saving, setSaving] = useState(false);

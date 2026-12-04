@@ -12,6 +12,7 @@ import {
   type PlanSettings,
   type Schedule,
 } from './plan';
+import type { SurveyAnswers } from './survey';
 import { getCachedPrices, getLastBackupAt, getTimelineStart } from './repo';
 import { useToday } from './useToday';
 
@@ -51,6 +52,19 @@ export function useHouses() {
 /** 是否已完成第一次開啟的引導；讀取中為 undefined */
 export function useOnboarded() {
   return useLiveQuery(async () => Boolean(await getDb().meta.get('onboarded')));
+}
+
+/** 上次問卷的回答；讀取中為 undefined，沒填過為 null */
+export function useSurveyAnswers() {
+  return useLiveQuery(async () => {
+    const v = (await getDb().meta.get('survey'))?.value;
+    if (!v) return null;
+    try {
+      return JSON.parse(v) as SurveyAnswers;
+    } catch {
+      return null;
+    }
+  });
 }
 
 /** 上班前的人生事件，依月份排序 */

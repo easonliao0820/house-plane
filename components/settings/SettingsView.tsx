@@ -13,6 +13,7 @@ import { DEFAULT_SETTINGS, DEFAULT_WORK_NAME, calcNeed, goalGap, needBreakdown, 
 import { resetSettings, updateSettings } from '@/lib/repo';
 import { useToday } from '@/lib/useToday';
 import LifeEventsEditor from './LifeEventsEditor';
+import RedoSurvey from './RedoSurvey';
 import styles from './Settings.module.scss';
 
 type NumKey = Exclude<keyof PlanSettings, 'startMonth'>;
@@ -194,7 +195,9 @@ function SettingsForm({ settings }: { settings: SettingsRow }) {
         />
       )}
 
-      <section className={`${page.reveal} ${styles.resetArea}`} style={{ '--i': SECTIONS.length + 3 } as React.CSSProperties}>
+      <RedoSurvey index={SECTIONS.length + 3} />
+
+      <section className={`${page.reveal} ${styles.resetArea}`} style={{ '--i': SECTIONS.length + 4 } as React.CSSProperties}>
         {confirmReset ? (
           <div className={form.confirm} role="alertdialog" aria-label="確認恢復預設">
             <p>所有計畫設定會恢復成預設值（紀錄不會被刪除）。確定嗎？</p>

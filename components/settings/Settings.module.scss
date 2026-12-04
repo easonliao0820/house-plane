@@ -290,3 +290,19 @@ input[type='month'].input {
   width: 100%;
   margin-top: $space-2;
 }
+
+/* ===== 重新填問卷 ===== */
+.redoText {
+  margin: 4px 0 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.redoBtn {
+  width: 100%;
+  margin-top: 0;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  box-shadow: none;
+}
